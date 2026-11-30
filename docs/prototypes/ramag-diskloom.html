@@ -137,43 +137,15 @@
     .page-heading p { margin-top: 8px; color: var(--muted); }
     .security-pill { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 8px 13px; border: 1px solid rgb(107 214 142 / 35%); border-radius: 999px; background: rgb(107 214 142 / 10%); color: var(--green); font-size: 12px; white-space: nowrap; }
     .security-pill img { width: 16px; height: 16px; filter: invert(80%) sepia(33%) saturate(673%) hue-rotate(81deg); }
-    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, .9fr); gap: 18px; }
     .panel { border: 1px solid var(--border); border-radius: var(--radius); background: rgb(16 29 43 / 92%); box-shadow: 0 10px 30px rgb(0 0 0 / 12%); }
-    .hero-panel { padding: 22px; }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .panel-head p { margin-top: 4px; color: var(--muted); font-size: 12px; }
     .select-control { height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--raised); color: var(--text); font-size: 12px; }
-    .usage-layout { display: grid; grid-template-columns: 255px minmax(0, 1fr); align-items: center; gap: 28px; margin-top: 13px; }
-    .disk-chart { position: relative; display: grid; place-items: center; width: 235px; height: 235px; margin: 0 auto; border-radius: 50%; background: conic-gradient(from 0deg, var(--cyan) 0deg 112deg, #2aa7e2 112deg 188deg, var(--lime) 188deg 267deg, #3fd89e 267deg 321deg, #273d53 321deg 360deg); box-shadow: 0 0 30px rgb(65 214 220 / 22%); }
-    .disk-chart::before { content: ""; position: absolute; inset: 22px; border-radius: 50%; background: #102131; box-shadow: inset 0 0 0 1px rgb(65 214 220 / 16%); }
-    .disk-chart::after { content: ""; position: absolute; inset: 48px; border-radius: 50%; border: 1px solid rgb(65 214 220 / 24%); background: #0b1b29; }
-    .disk-center { position: relative; z-index: 1; text-align: center; }
-    .disk-center strong { display: block; font-size: 28px; letter-spacing: -.04em; }
-    .disk-center span { color: var(--muted); font-size: 12px; }
-    .usage-copy { display: grid; gap: 15px; }
-    .drive-name { display: flex; align-items: center; gap: 11px; }
     .drive-icon { display: grid; place-items: center; width: 37px; height: 37px; border-radius: 9px; background: var(--raised-strong); }
-    .drive-icon img { width: 21px; height: 21px; filter: invert(80%) sepia(8%) saturate(473%) hue-rotate(164deg); }
-    .drive-name strong { display: block; font-size: 16px; }
-    .drive-name span { color: var(--muted); font-size: 12px; }
-    .usage-bar { height: 11px; overflow: hidden; border-radius: 99px; background: #243449; }
-    .usage-bar span { display: block; width: 79.6%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--lime)); }
-    .legend { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; }
-    .legend span { display: inline-flex; align-items: center; gap: 7px; }
-    .legend i { width: 9px; height: 9px; border-radius: 3px; background: var(--cyan); }
-    .legend .free i { background: #405369; }
-    .scan-card { display: flex; flex-direction: column; min-height: 100%; padding: 22px; }
-    .scan-card .panel-head { margin-bottom: auto; }
-    .scan-card .panel-head p { max-width: 28ch; line-height: 1.6; }
-    .scan-select { display: flex; align-items: center; gap: 10px; margin: 22px 0 12px; padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--raised); color: var(--text); }
-    .scan-select img { width: 18px; height: 18px; filter: invert(79%) sepia(15%) saturate(517%) hue-rotate(160deg); }
-    .scan-select span { flex: 1; }
-    .scan-select small { color: var(--soft); }
     .primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border: 1px solid rgb(65 214 220 / 35%); border-radius: 8px; background: linear-gradient(100deg, #267dff, #2fa8ff); color: #fff; cursor: pointer; font-weight: 700; transition: transform .18s ease, filter .18s ease; }
     .primary-button:hover { filter: brightness(1.12); transform: translateY(-1px); }
     .primary-button[aria-busy="true"] { cursor: wait; }
     .primary-button img { width: 17px; height: 17px; filter: brightness(0) invert(1); }
-    .scan-note { margin-top: 11px; color: var(--muted); font-size: 12px; line-height: 1.6; }
     .section { margin-top: 22px; }
     .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .section-head p { color: var(--muted); font-size: 12px; }
@@ -268,8 +240,7 @@
       .window { max-width: 1680px; margin: 0 auto; }
       .workspace { grid-template-columns: 244px minmax(0, 1fr); }
       .page { padding: 34px 42px 52px; }
-      .hero-grid { grid-template-columns: minmax(620px, 1.35fr) minmax(360px, .65fr); }
-      .tool-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .tool-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
       .sidebar .nav-group { max-height: 470px; overflow-y: auto; scrollbar-width: thin; }
     }
     .app-shell.force-wide { min-width: 1240px; }
@@ -279,9 +250,7 @@
 
     @media (max-width: 1120px) {
       .tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .usage-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 14px; }
-      .disk-chart { width: 205px; height: 205px; }
-    }
+        }
     @media (max-width: 900px) {
       .app-shell { padding: 10px; }
       .window { min-height: calc(100vh - 20px); }
@@ -293,9 +262,8 @@
       .nav-item img { width: 20px; height: 20px; }
       .topbar { padding-inline: 18px; }
       .search { width: min(220px, 35vw); }
-      .hero-grid, .generic-layout { grid-template-columns: 1fr; }
-      .scan-card { min-height: 230px; }
-    }
+      .generic-layout { grid-template-columns: 1fr; }
+      }
     @media (max-width: 680px) {
       .window-chrome { height: 40px; padding-inline: 12px; }
       .chrome-meta { display: none; }
@@ -313,9 +281,7 @@
       .page { padding: 22px 14px 30px; }
       .page-heading { display: block; }
       .security-pill { margin-top: 14px; }
-      .usage-layout { grid-template-columns: 1fr; }
-      .disk-chart { width: 190px; height: 190px; }
-      .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .activity-table { display: block; overflow-x: auto; white-space: nowrap; }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -389,7 +355,7 @@
       { id: 'system', label: '系统监控', desc: '查看本机性能、磁盘、网络和进程', icon: 'gauge.svg', state: '采样中', count: '10 个页面' },
       { id: 'clipboard', label: '剪贴板', desc: '搜索剪贴历史并快速粘贴', icon: 'clipboard.svg', state: '本地加密', count: '128 条记录' },
     ];
-    const state = { page: 'overview', search: '', scanning: false, mode: 'ready', favorites: new Set(['dbclient', 'ssh', 'vcs']), toastTimer: null };
+    const state = { page: 'overview', search: '', mode: 'ready', favorites: new Set(['dbclient', 'ssh', 'vcs']), toastTimer: null };
     const page = document.querySelector('#page');
     const breadcrumb = document.querySelector('#breadcrumb');
     const sidebar = document.querySelector('#sidebar');
@@ -413,11 +379,9 @@
     }
     function overviewPage() {
       const visibleTools = tools.filter((tool) => `${tool.label} ${tool.desc}`.toLowerCase().includes(state.search.toLowerCase()));
-      return `<div class="page-heading"><div><div class="eyebrow">LOCAL WORKSPACE / 01</div><h1>工具总览</h1><p>从最近使用的位置继续，安全地连接本地服务。</p></div><div class="security-pill">${img('checker.svg')}只读 · 安全模式</div></div>
-        <section class="hero-grid" aria-label="工作区概览"><div class="panel hero-panel"><div class="panel-head"><div><h2>工作区使用情况</h2><p>本地开发环境 · 最近一次同步 2 分钟前</p></div><select class="select-control" aria-label="选择工作区"><option>本地开发环境</option><option>远程测试环境</option></select></div><div class="usage-layout"><div class="disk-chart" aria-label="工作区资源使用 79.6%"><div class="disk-center"><strong>79.6%</strong><span>资源使用率</span></div></div><div class="usage-copy"><div class="drive-name"><div class="drive-icon">${img('database-sync.svg')}</div><div><strong>开发工作区</strong><span>本地工具与连接配置</span></div></div><div class="usage-bar" aria-label="已使用 79.6%"><span></span></div><div class="legend"><span><i></i>已使用　3.2 GB</span><span class="free"><i></i>可用　0.8 GB</span></div><div class="metric-stack"><div class="metric"><span>今日已处理</span><strong>1,284 <small style="font-size:11px;color:var(--muted);font-weight:400">项操作</small></strong></div><div class="metric"><span>活动连接</span><strong>08 <small style="font-size:11px;color:var(--muted);font-weight:400">个服务</small></strong></div></div></div></div></div>
-          <div class="panel scan-card"><div class="panel-head"><div><h2>快速检查</h2><p>扫描连接状态，发现可以处理的异常。</p></div>${img('monitor.svg')}</div><div class="scan-select">${img('gauge.svg')}<span>全部本地连接</span><small>⌄</small></div><button class="primary-button" type="button" data-action="scan" aria-busy="false">${img('skip-forward.svg')}<span>开始只读检查</span></button><p class="scan-note">检查过程不会写入服务数据。完成后会在最近活动中留下可追踪记录。</p></div></section>
-        <section class="section"><div class="section-head"><div><h2>常用工具</h2><p>固定的工具会显示在这里，点击卡片进入工作区。</p></div><button type="button" data-action="show-all-tools">查看全部 →</button></div><div class="tool-grid" id="tool-grid">${visibleTools.slice(0, 10).map(toolCard).join('')}</div><p id="tool-empty" style="color:var(--muted);padding:18px 0" ${visibleTools.length ? 'hidden' : ''}>没有匹配的工具。请清除搜索后重试。</p></section>
-        <section class="section"><div class="section-head"><div><h2>最近活动</h2><p>保留最近 24 小时的本地操作记录。</p></div><button type="button" data-page="recent" data-action="navigate">查看全部 →</button></div><table class="activity-table"><thead><tr><th>操作</th><th>对象</th><th>时间</th><th>状态</th></tr></thead><tbody><tr><td>检查连接</td><td class="mono">mqtt://localhost:1883</td><td>刚刚</td><td><span class="badge">已完成</span></td></tr><tr><td>运行查询</td><td class="mono">postgres · analytics</td><td>12 分钟前</td><td><span class="badge">已完成</span></td></tr><tr><td>打开终端</td><td class="mono">staging-api · main</td><td>18 分钟前</td><td><span class="badge">已完成</span></td></tr></tbody></table></section>`;
+      return `<div class="page-heading"><div><div class="eyebrow">LOCAL WORKSPACE / 01</div><h1>工具总览</h1><p>从最近使用的位置继续，直接进入当前工具工作区。</p></div><div class="security-pill">${img('checker.svg')}本地 · 安全模式</div></div>
+        <section class="section"><div class="section-head"><div><h2>常用工具</h2><p>工具卡片对应当前项目已注册的实际入口。</p></div><button type="button" data-action="show-all-tools">查看全部 →</button></div><div class="tool-grid" id="tool-grid">${visibleTools.slice(0, 10).map(toolCard).join('')}</div><p id="tool-empty" style="color:var(--muted);padding:18px 0" ${visibleTools.length ? 'hidden' : ''}>没有匹配的工具。请清除搜索后重试。</p></section>
+        <section class="section"><div class="section-head"><div><h2>最近活动</h2><p>保留最近 24 小时的本地操作记录。</p></div><button type="button" data-page="recent" data-action="navigate">查看全部 →</button></div><table class="activity-table"><thead><tr><th>操作</th><th>对象</th><th>时间</th><th>状态</th></tr></thead><tbody><tr><td>运行查询</td><td class="mono">postgres · analytics</td><td>12 分钟前</td><td><span class="badge">已完成</span></td></tr><tr><td>打开终端</td><td class="mono">staging-api · main</td><td>18 分钟前</td><td><span class="badge">已完成</span></td></tr><tr><td>拉取仓库</td><td class="mono">ramag-platform · main</td><td>42 分钟前</td><td><span class="badge">已完成</span></td></tr></tbody></table></section>`;
     }
     function toolHeading(tool, code) {
       const states = [['ready', '正常'], ['loading', '加载'], ['empty', '空状态'], ['error', '错误']];
@@ -534,7 +498,7 @@
       if (action === 'container-toggle') { showToast('容器状态已切换（原型状态）'); return; }
       if (action === 'copy-clipboard') { showToast('内容已复制到剪贴板（原型状态）'); return; }
       if (action === 'favorite') { const id = event.target.closest('[data-tool-id]').dataset.toolId; state.favorites.has(id) ? state.favorites.delete(id) : state.favorites.add(id); showToast(state.favorites.has(id) ? '已加入收藏' : '已取消收藏'); render(); return; }
-      if (action === 'scan') { const button = event.target.closest('button'); state.scanning = !state.scanning; button.setAttribute('aria-busy', String(state.scanning)); button.querySelector('span').textContent = state.scanning ? '检查进行中…' : '开始只读检查'; showToast(state.scanning ? '正在检查本地连接' : '检查已停止'); if (state.scanning) setTimeout(() => { state.scanning = false; render(); showToast('检查完成，没有发现阻塞项'); }, 1800); }
+
     });
     document.querySelector('#tool-search').addEventListener('input', (event) => { state.search = event.target.value.trim(); document.querySelector('[data-action="clear-search"]').hidden = !state.search; if (state.page !== 'overview') state.page = 'overview'; render(); });
     document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMenus(); const card = event.target.closest('[data-action="open-tool"]'); if (card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); state.page = card.dataset.toolId; render(); } });
