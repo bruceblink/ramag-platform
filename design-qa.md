@@ -45,7 +45,7 @@
 - `crates/ramag-ui/src/home_view.rs` 的首页标题改为“工具总览”，工具卡片继续使用真实注册工具、搜索、分类、网格／列表和拖拽排序。
 - `cargo test -p ramag-ui --lib`：209 项通过。
 - `cargo clippy -p ramag-ui --all-targets -- -D warnings`：通过。
-- `cargo build -p ramag-bin`：未完成。当前 stable rustc 为 `1.100.0`，workspace 的 `rust-version` 和 `ramag-infra-git`、`ramag-infra-tunnel` 要求 `1.100.1`。
+- `cargo build -p ramag-bin`：通过，使用 stable rustc `1.100.1`。构建报告 macOS 链接器的调试展开表提示，以及现有 `block` 依赖的 future-incompatibility 提示。
 
 ## 未覆盖项
 
