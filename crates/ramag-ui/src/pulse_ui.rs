@@ -59,7 +59,7 @@ impl PulseStatus {
     }
 }
 
-/// System Tool 的中性表面色；应用主题与各工具共享这组明暗令牌。
+/// System Tool 与各工具共享的蓝黑表面色；明暗令牌由应用主题统一提供。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PulsePalette {
     pub background: Hsla,
@@ -78,13 +78,14 @@ pub fn pulse_palette(cx: &gpui_kit::App) -> PulsePalette {
 pub(crate) fn pulse_palette_for_mode(mode: crate::theme::Mode) -> PulsePalette {
     if mode == crate::theme::Mode::Dark {
         PulsePalette {
-            background: rgb(0x090909).into(),
-            surface: rgb(0x101010).into(),
-            raised: rgb(0x171717).into(),
-            border: rgb(0x282828).into(),
-            text: rgb(0xededed).into(),
-            muted: rgb(0xa1a1a1).into(),
-            selected: rgb(0x171717).into(),
+            // 深色工作台使用蓝黑背景，避免长时间操作时内容层级塌缩成纯黑。
+            background: rgb(0x07131f).into(),
+            surface: rgb(0x101d2b).into(),
+            raised: rgb(0x162638).into(),
+            border: rgb(0x223b51).into(),
+            text: rgb(0xedf6ff).into(),
+            muted: rgb(0x9bb0c1).into(),
+            selected: rgb(0x19344b).into(),
         }
     } else {
         PulsePalette {

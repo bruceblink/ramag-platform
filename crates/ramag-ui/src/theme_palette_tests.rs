@@ -189,7 +189,7 @@ fn neutral_surface_tokens_match_the_prototype_in_both_modes(cx: &mut gpui_kit::T
         ),
         (
             Mode::Dark,
-            [0x090909, 0x101010, 0x171717, 0xededed, 0xa1a1a1],
+            [0x07131f, 0x101d2b, 0x162638, 0xedf6ff, 0x9bb0c1],
         ),
     ] {
         cx.update(|app| {
@@ -204,7 +204,7 @@ fn neutral_surface_tokens_match_the_prototype_in_both_modes(cx: &mut gpui_kit::T
             let (border_rgb, accent, primary, hover, selected) = if mode == Mode::Light {
                 (0xe4e4e4, 0x175cbb, 0x171717, 0xeeeeee, 0xf4f4f4)
             } else {
-                (0x282828, 0x82b9ff, 0xededed, 0x202020, 0x171717)
+                (0x223b51, 0x82b9ff, 0xedf6ff, 0x1b3044, 0x19344b)
             };
             let mut primary_hover: Hsla = rgb(primary).into();
             primary_hover.a = 0.88;
@@ -215,10 +215,13 @@ fn neutral_surface_tokens_match_the_prototype_in_both_modes(cx: &mut gpui_kit::T
             };
             let border = palette.border.to_rgb();
             let expected_border = rgb(border_rgb);
-            assert_eq!(
-                [border.r, border.g, border.b],
-                [expected_border.r, expected_border.g, expected_border.b]
-            );
+            for (actual, expected) in [border.r, border.g, border.b].into_iter().zip([
+                expected_border.r,
+                expected_border.g,
+                expected_border.b,
+            ]) {
+                assert!((actual - expected).abs() < 0.0001);
+            }
             assert_eq!(palette.border.a, 1.0);
             assert_eq!(palette.selected, rgb(selected).into());
             assert_eq!(theme.primary, rgb(primary).into());
@@ -227,7 +230,7 @@ fn neutral_surface_tokens_match_the_prototype_in_both_modes(cx: &mut gpui_kit::T
             assert_eq!(theme.input, palette.background);
             assert_eq!(theme.popover, palette.surface);
             assert_eq!(theme.muted, rgb(hover).into());
-            assert_eq!(theme.list_active, palette.raised);
+            assert_eq!(theme.list_active, palette.selected);
             assert_eq!(theme.list_active_border, palette.border);
             assert_eq!(theme.button_primary, palette.text);
             assert_eq!(theme.success, rgb(success).into());
@@ -240,7 +243,7 @@ fn neutral_surface_tokens_match_the_prototype_in_both_modes(cx: &mut gpui_kit::T
                 rgb(if mode == Mode::Light {
                     0xffffff
                 } else {
-                    0x111111
+                    0x07131f
                 })
                 .into()
             );

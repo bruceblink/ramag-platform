@@ -342,9 +342,13 @@ fn render_home_header(
         .justify_between()
         .gap(px(8.0))
         .child(
-            crate::pulse_ui::pulse_page_title("工具", Some(format!("{tool_count} 个可用工具")), cx)
-                .flex_1()
-                .min_w_0(),
+            crate::pulse_ui::pulse_page_title(
+                "工具总览",
+                Some(format!("{tool_count} 个可用工具")),
+                cx,
+            )
+            .flex_1()
+            .min_w_0(),
         )
         .child(tool_surface_manager_popover(
             tool_manager,

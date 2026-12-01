@@ -18,17 +18,18 @@ colors:
   light-success: "#176F46" # 运行时值；原型参考值为 #187448
   light-warning: "#885913"
   light-danger: "#B92525"
-  dark-background: "#090909"
-  dark-surface: "#101010"
-  dark-raised: "#171717"
-  dark-hover: "#202020"
-  dark-border: "#282828"
-  dark-strong-border: "#414141" # 原型参考值；运行时没有独立的强边框令牌
-  dark-text: "#EDEDED"
-  dark-muted: "#A1A1A1"
-  dark-soft: "#858585" # 原型参考值；运行时弱化文字使用 muted
+  dark-background: "#07131F"
+  dark-surface: "#101D2B"
+  dark-raised: "#162638"
+  dark-hover: "#1B3044"
+  dark-border: "#223B51"
+  dark-strong-border: "#34536B" # 原型参考值；运行时没有独立的强边框令牌
+  dark-text: "#EDF6FF"
+  dark-muted: "#9BB0C1"
+  dark-soft: "#70879A" # 原型参考值；运行时弱化文字使用 muted
   dark-primary: "#EDEDED"
-  dark-on-primary: "#111111"
+  dark-on-primary: "#07131F"
+  dark-selected: "#19344B"
   dark-accent: "#82B9FF"
   dark-success: "#74D5A2"
   dark-warning: "#E9BF75"
@@ -92,17 +93,17 @@ components:
 
 Ramag 是供开发和运维人员在本地使用的多工具工作台。用户需要在同一窗口中查找工具、连接服务、编辑请求和查看数据。界面应支持长时间操作，并让数据、当前状态和主要操作保持清楚。
 
-[交互原型](docs/prototypes/ramag-vercel-dashboard.html)是本轮布局与视觉目标。其特点是中性色背景、清晰的文字导航、简洁的顶栏和适合工具内容的密度。API 保留请求与响应分区；数据库保留对象树和结果表。其他工具应保留各自任务所需的信息结构。原型中的数据和模拟操作不代表真实功能。
+[交互原型](docs/prototypes/ramag-diskloom.html)是本轮布局与视觉目标。其特点是蓝黑深色表面、清晰的文字导航、简洁的顶栏和适合工具内容的密度。API 保留请求与响应分区；数据库保留对象树和结果表。其他工具应保留各自任务所需的信息结构。原型中的数据和模拟操作不代表真实功能。
 
 现有界面以中文为主，代码、协议、路径和技术标识保留原文。目标市场及其他语言支持尚无足够证据，不作推断。工具提示和错误信息应说明对象、结果及可执行的下一步。
 
 ## 令牌和迁移状态
 
-上面的颜色表以原型的 `--r-*` 值为基线，并标出运行时没有独立映射的参考值。
+上面的颜色表以最新交互原型的深色令牌为基线，并标出运行时没有独立映射的参考值。
 `pulse_palette_for_mode` 位于 `crates/ramag-ui/src/pulse_ui.rs`，实际提供背景、表面、抬升表面、边框、文字、弱化文字和选中背景。
-悬停背景由 `crates/ramag-ui/src/theme.rs` 的 `list_hover` 映射；选中背景使用 `r-raised`。
+悬停背景由 `crates/ramag-ui/src/theme.rs` 的 `list_hover` 映射；深色选中背景使用 `dark-selected`，浅色选中背景使用 `light-raised`。
 强边框和 `r-soft` 目前只作原型参考，不是独立运行时令牌。主题代码还设置状态按钮、链接和键盘焦点颜色。
-主按钮使用黑白中性色；蓝色保留给链接、信息强调和键盘焦点。状态颜色保留成功、警告和失败的语义。
+主按钮使用高对比中性色；蓝色保留给链接、信息强调和键盘焦点。状态颜色保留成功、警告和失败的语义。
 
 浅色原型的 `r-green` 为 `#187448`。这个颜色用于状态文字时，与状态自身 12% 透明底色叠在
 `r-raised` `#F4F4F4` 上时未达到 4.5:1。当前浅色状态绿调整为 `#176F46`，保留绿色语义并通过

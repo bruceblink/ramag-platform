@@ -62,7 +62,7 @@ pub fn apply_theme(mode: Mode, cx: &mut App) {
     crate::system_settings::apply_display_settings(cx);
 }
 
-/// 把原型的中性表面、选中状态和组件令牌映射到 GPUI 主题。
+/// 把原型的蓝黑表面、选中状态和组件令牌映射到 GPUI 主题。
 /// 工具选中背景使用 raised；键盘焦点继续使用独立的蓝色 ring。
 fn normalize_component_palette(theme: &mut Theme) {
     theme.radius = gpui_kit::px(6.0);
@@ -234,22 +234,22 @@ pub fn current_mode(cx: &App) -> Mode {
     }
 }
 
-/// JetBrains 风格深色工作区配色：中性深灰承载层次，蓝色只用于焦点、选中和动作。
+/// 深色工作区使用蓝黑承载层次，蓝色继续用于焦点、选中和动作。
 fn apply_dark_palette(theme: &mut Theme) {
     let pulse = crate::pulse_ui::pulse_palette_for_mode(Mode::Dark);
     let accent = rgb(0x82b9ff).into();
     let accent_hover = hsl(209.0, 100.0, 78.0);
     let accent_active = hsl(209.0, 100.0, 72.0);
-    let primary: Hsla = rgb(0xededed).into();
+    let primary: Hsla = rgb(0xedf6ff).into();
     let primary_hover = primary.opacity(0.88);
-    let row_hover = rgb(0x202020).into();
+    let row_hover = rgb(0x1b3044).into();
 
     theme.accent = accent;
-    theme.accent_foreground = rgb(0x111111).into();
+    theme.accent_foreground = rgb(0x07131f).into();
     theme.primary = primary;
     theme.primary_hover = primary_hover;
     theme.primary_active = primary_hover;
-    theme.primary_foreground = rgb(0x111111).into();
+    theme.primary_foreground = rgb(0x07131f).into();
 
     theme.link = accent_hover;
     theme.link_hover = hsl(209.0, 100.0, 78.0);
