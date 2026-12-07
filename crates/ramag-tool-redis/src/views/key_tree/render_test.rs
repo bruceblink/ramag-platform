@@ -2,8 +2,8 @@
 #![allow(clippy::expect_used)]
 
 use gpui_kit::{
-    AppContext as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Point, TestAppContext,
-    VisualTestContext, px, size,
+    AppContext as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Point, ScrollDelta,
+    ScrollEvent, TestAppContext, TouchPhase, VisualTestContext, point, px, size,
 };
 use ramag_domain::entities::KeyMeta;
 
@@ -171,5 +171,145 @@ fn key_tree_toolbar_wraps_controls_inside_supported_widths(cx: &mut TestAppConte
                 "最小树宽度应让操作按钮换到搜索框下方：search={search:?}, more={more:?}"
             );
         }
+    }
+}
+
+#[gpui_kit::test]
+fn tree_feedback_distinguishes_incomplete_and_empty_results(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let mut panel_entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let panel = cx.new(|cx| KeyTreePanel::new(mock_service(), window, cx));
+        panel_entity = Some(panel.clone());
+        gpui_kit::component::Root::new(panel, window, cx)
+    });
+    let panel = panel_entity.expect("Key tree panel");
+    for mode in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        cx.update(|_, app| ramag_ui::apply_theme(mode, app));
+        cx.simulate_resize(size(px(320.0), px(640.0)));
+        for selector in [
+            "redis-tree-disconnected",
+            "redis-tree-not-loaded",
+            "redis-tree-search-pending",
+            "redis-tree-scanning",
+            "redis-tree-resource-limited",
+            "redis-tree-paused",
+            "redis-tree-empty",
+            "redis-tree-no-match",
+        ] {
+            let paused = selector == "redis-tree-paused";
+            panel.update(cx, |panel, cx| {
+                panel.config = (selector != "redis-tree-disconnected").then(mock_config);
+                panel.has_loaded = matches!(
+                    selector,
+                    "redis-tree-resource-limited"
+                        | "redis-tree-paused"
+                        | "redis-tree-empty"
+                        | "redis-tree-no-match"
+                );
+                panel.search_pending = selector == "redis-tree-search-pending";
+                panel.loading = selector == "redis-tree-scanning";
+                panel.resource_limited = selector == "redis-tree-resource-limited";
+                panel.truncated = paused;
+                panel.resume_cursor = paused.then_some(42);
+                panel.query = if selector == "redis-tree-no-match" {
+                    "test".into()
+                } else {
+                    String::new()
+                };
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let viewport = cx
+                .debug_bounds("redis-tree-feedback-scroll")
+                .expect("feedback");
+            let notice = cx.debug_bounds(selector).expect("current notice");
+            assert_inside(viewport, notice, selector);
+            assert_eq!(
+                cx.debug_bounds("redis-tree-empty").is_some(),
+                selector == "redis-tree-empty"
+            );
+            assert_eq!(cx.debug_bounds("redis-key-load-more").is_some(), paused);
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn tree_scan_failure_keeps_rows_and_resume_action_visible(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let mut panel_entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let panel = cx.new(|cx| {
+            let mut panel = KeyTreePanel::new(mock_service(), window, cx);
+            panel.config = Some(mock_config());
+            panel.has_loaded = true;
+            panel.keys = vec![KeyMeta::bare("retained")];
+            panel.selected = Some("retained".into());
+            panel.rebuild_tree();
+            panel
+        });
+        panel_entity = Some(panel.clone());
+        gpui_kit::component::Root::new(panel, window, cx)
+    });
+    let panel = panel_entity.expect("Key tree panel");
+    let error = "模拟扫描失败，请检查当前连接与服务状态。\n".repeat(120);
+    for mode in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        cx.update(|_, app| ramag_ui::apply_theme(mode, app));
+        cx.simulate_resize(size(px(320.0), px(640.0)));
+        panel.update(cx, |panel, cx| {
+            panel.error = Some(error.clone());
+            panel.truncated = true;
+            panel.resume_cursor = Some(42);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let viewport = cx
+            .debug_bounds("redis-tree-feedback-scroll")
+            .expect("error viewport");
+        let notice = cx.debug_bounds("redis-tree-error").expect("error notice");
+        let footer = cx.debug_bounds("redis-tree-status-bar").expect("footer");
+        let resume = cx.debug_bounds("redis-key-load-more").expect("resume button");
+        let row = cx.debug_bounds("redis-tree-row-0").expect("retained row");
+        assert!(notice.size.height > viewport.size.height);
+        assert!(viewport.bottom() <= row.origin.y);
+        assert_inside(footer, resume, "resume button");
+        cx.simulate_mouse_move(viewport.center(), None, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_event(ScrollEvent {
+            position: viewport.center(),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(-240.0))),
+            touch_phase: TouchPhase::Moved,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let scrolled = cx.debug_bounds("redis-tree-error").expect("scrolled error");
+        assert!(scrolled.origin.y < notice.origin.y);
+        assert_eq!(cx.debug_bounds("redis-key-load-more"), Some(resume));
+        assert_eq!(cx.debug_bounds("redis-tree-row-0"), Some(row));
+        panel.read_with(cx, |panel, _| {
+            assert_eq!(panel.error.as_deref(), Some(error.as_str()));
+        });
+
+        // The mock SCAN fails; retry must still preserve the cursor and retained key.
+        let generation = panel.read_with(cx, |panel, _| panel.scan_generation);
+        cx.simulate_click(resume.center(), Modifiers::default());
+        cx.run_until_parked();
+        panel.read_with(cx, |panel, _| {
+            assert_ne!(panel.scan_generation, generation);
+            assert!(panel.error.is_some());
+            assert_eq!(panel.resume_cursor, Some(42));
+            assert_eq!(panel.keys.len(), 1);
+            assert_eq!(panel.selected.as_deref(), Some("retained"));
+        });
+        assert!(cx.debug_bounds("redis-tree-row-0").is_some());
+        assert!(cx.debug_bounds("redis-tree-error").is_some());
+        panel.update(cx, |panel, cx| {
+            panel.error = None;
+            panel.truncated = false;
+            panel.resume_cursor = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("redis-tree-error").is_none());
     }
 }
