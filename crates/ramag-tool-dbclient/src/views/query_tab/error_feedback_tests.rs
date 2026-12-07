@@ -90,7 +90,9 @@ fn long_sql_error_scrolls_without_moving_retry_or_copy(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn sql_result_status_transitions_preserve_editor_and_hide_previous_notices(cx: &mut TestAppContext) {
+fn sql_result_status_transitions_preserve_editor_and_hide_previous_notices(
+    cx: &mut TestAppContext,
+) {
     cx.update(gpui_kit::component::init);
     let service = Arc::new(ConnectionService::new(
         HashMap::new(),
