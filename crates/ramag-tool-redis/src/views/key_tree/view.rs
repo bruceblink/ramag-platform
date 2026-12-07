@@ -314,7 +314,13 @@ impl Render for KeyTreePanel {
                     .min_w_0()
                     .max_h(px(56.0))
                     .overflow_y_scroll()
-                    .child(div().w_full().min_w_0().whitespace_normal().child(count_label)),
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .whitespace_normal()
+                            .child(count_label),
+                    ),
             )
             .when(can_load_more, |bar| {
                 bar.child(

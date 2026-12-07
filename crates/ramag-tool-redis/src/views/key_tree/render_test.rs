@@ -268,7 +268,9 @@ fn tree_scan_failure_keeps_rows_and_resume_action_visible(cx: &mut TestAppContex
             .expect("error viewport");
         let notice = cx.debug_bounds("redis-tree-error").expect("error notice");
         let footer = cx.debug_bounds("redis-tree-status-bar").expect("footer");
-        let resume = cx.debug_bounds("redis-key-load-more").expect("resume button");
+        let resume = cx
+            .debug_bounds("redis-key-load-more")
+            .expect("resume button");
         let row = cx.debug_bounds("redis-tree-row-0").expect("retained row");
         assert!(notice.size.height > viewport.size.height);
         assert!(viewport.bottom() <= row.origin.y);
