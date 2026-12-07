@@ -64,7 +64,10 @@ fn long_sql_error_scrolls_without_moving_retry_or_copy(cx: &mut TestAppContext) 
         });
         cx.run_until_parked();
         let scrolled = cx.debug_bounds("sql-result-error-notice").unwrap();
-        assert!(scrolled.origin.y < notice.origin.y, "error details must scroll");
+        assert!(
+            scrolled.origin.y < notice.origin.y,
+            "error details must scroll"
+        );
         assert_eq!(cx.debug_bounds("sql-result-retry").unwrap(), retry);
         assert_eq!(cx.debug_bounds("sql-result-copy-error").unwrap(), copy);
         tab.read_with(cx, |tab, cx| {

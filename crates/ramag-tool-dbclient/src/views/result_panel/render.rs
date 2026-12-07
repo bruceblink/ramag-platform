@@ -5,8 +5,8 @@ use gpui_kit::component::{
     notification::Notification, v_flex,
 };
 use gpui_kit::{
-    ClickEvent, ClipboardItem, Context, Focusable as _, IntoElement, ParentElement, Render,
-    Role, SharedString, Styled, Window, div, prelude::*,
+    ClickEvent, ClipboardItem, Context, Focusable as _, IntoElement, ParentElement, Render, Role,
+    SharedString, Styled, Window, div, prelude::*,
 };
 use ramag_ui::platform::primary_shortcut;
 use ramag_ui::pulse_ui::{PulseStatus, pulse_status_notice_with_label};
