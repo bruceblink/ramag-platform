@@ -1,3 +1,4 @@
+mod feedback;
 mod hash_block;
 mod header;
 mod helpers;
@@ -13,7 +14,7 @@ mod zset_block;
 
 use std::sync::Arc;
 
-use gpui_kit::component::{ActiveTheme, Sizable as _, notification::Notification, v_flex};
+use gpui_kit::component::{ActiveTheme, notification::Notification, v_flex};
 use gpui_kit::{
     Context, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement, Render,
     ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled, UniformListScrollHandle,
@@ -22,6 +23,7 @@ use gpui_kit::{
 use ramag_app::RedisService;
 use ramag_domain::entities::{ConnectionConfig, MAX_REDIS_COLLECTION_ITEMS, RedisValue};
 use ramag_ui::AxisScrollGesture;
+use ramag_ui::pulse_ui::PulseStatus;
 
 use helpers::render_value;
 
@@ -226,15 +228,17 @@ impl Render for KeyDetailPanel {
                 .size_full()
                 .bg(bg)
                 .track_focus(&self.focus_handle)
-                .items_center()
-                .justify_center()
-                .gap(px(6.0))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(muted_fg)
-                        .child("从左侧选择一个 Key 查看详情"),
-                )
+                .min_w_0()
+                .min_h_0()
+                .p(px(14.0))
+                .overflow_y_scroll()
+                .child(feedback::notice(
+                    "redis-key-unselected",
+                    PulseStatus::Unavailable,
+                    "尚未选择 Key",
+                    "从左侧选择一个 Key 查看详情".into(),
+                    cx,
+                ))
                 .into_any_element();
         };
 
@@ -256,35 +260,18 @@ impl Render for KeyDetailPanel {
         // body + 是否自带虚拟滚动：容器类型走 uniform_list（自滚动），其余走普通滚动
         let (body, self_scrolls): (gpui_kit::AnyElement, bool) = if self.loading {
             (
-                div()
-                    .py(px(28.0))
-                    .text_center()
-                    .text_sm()
-                    .text_color(muted_fg)
-                    .child("加载中…")
-                    .into_any_element(),
+                feedback::notice(
+                    "redis-key-loading",
+                    PulseStatus::Warming,
+                    "加载中",
+                    "正在读取当前 Key 的值。".into(),
+                    cx,
+                )
+                .into_any_element(),
                 false,
             )
         } else if let Some(err) = self.error.clone() {
-            let key_for_retry = key.clone();
-            (
-                v_flex()
-                    .p(px(14.0))
-                    .gap_2()
-                    .items_start()
-                    .child(div().text_sm().text_color(danger).child(err))
-                    .child(
-                        ramag_ui::clickable_button("redis-key-load-retry")
-                            .outline()
-                            .small()
-                            .label("重试")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.load_key(key_for_retry.clone(), cx);
-                            })),
-                    )
-                    .into_any_element(),
-                false,
-            )
+            (feedback::render_failure(key.clone(), err, cx), true)
         } else {
             match &self.value {
                 // 容器类型：helpers::render_value 内部用 uniform_list 行级虚拟化（自带滚动）
@@ -322,12 +309,14 @@ impl Render for KeyDetailPanel {
                     false,
                 ),
                 None => (
-                    div()
-                        .p(px(14.0))
-                        .text_sm()
-                        .text_color(muted_fg)
-                        .child("(无值)")
-                        .into_any_element(),
+                    feedback::notice(
+                        "redis-key-no-value",
+                        PulseStatus::Unavailable,
+                        "无值",
+                        "当前 Key 没有可显示的值。".into(),
+                        cx,
+                    )
+                    .into_any_element(),
                     false,
                 ),
             }

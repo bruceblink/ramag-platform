@@ -457,3 +457,109 @@ fn scalar_diagonal_scroll_moves_only_horizontally(cx: &mut TestAppContext) {
         assert_eq!(vertical.y, px(0.0), "横向手势不应移动文本行");
     });
 }
+
+#[gpui_kit::test]
+fn key_detail_feedback_scrolls_and_retry_recovers(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let requested_limit = Arc::new(AtomicUsize::new(0));
+    let service = Arc::new(RedisService::new(
+        Arc::new(MockKv {
+            requested_limit: Some(requested_limit.clone()),
+        }),
+        Arc::new(MockStorage),
+    ));
+    let mut panel_entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let panel = cx.new(|cx| {
+            let mut panel = KeyDetailPanel::new(service, cx);
+            panel.config = Some(mock_config());
+            panel
+        });
+        panel_entity = Some(panel.clone());
+        gpui_kit::component::Root::new(panel, window, cx)
+    });
+    let panel = panel_entity.expect("Key detail panel");
+    let error = "模拟读取失败，请检查连接与当前 Key。\n".repeat(180);
+    for mode in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        cx.update(|_, app| ramag_ui::apply_theme(mode, app));
+        cx.simulate_resize(size(px(1024.0), px(768.0)));
+        panel.update(cx, |panel, cx| panel.clear_key(cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("redis-key-unselected").is_some());
+
+        panel.update(cx, |panel, cx| {
+            panel.key = Some("test:feedback".into());
+            panel.loading = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("redis-key-loading").is_some());
+        assert!(cx.debug_bounds("redis-key-unselected").is_none());
+
+        panel.update(cx, |panel, cx| {
+            panel.loading = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("redis-key-no-value").is_some());
+        assert!(cx.debug_bounds("redis-key-loading").is_none());
+
+        panel.update(cx, |panel, cx| {
+            panel.error = Some(error.clone());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let failure = cx.debug_bounds("redis-key-load-failure").unwrap();
+        let retry = cx.debug_bounds("redis-key-load-retry").unwrap();
+        let viewport = cx.debug_bounds("redis-key-error-scroll").unwrap();
+        let notice = cx.debug_bounds("redis-key-error-notice").unwrap();
+        assert_inside(failure, retry, "retry");
+        assert_inside(failure, viewport, "error viewport");
+        assert!(viewport.size.height > px(0.0));
+        assert!(retry.bottom() <= viewport.origin.y);
+        assert!(notice.size.height > viewport.size.height);
+        assert!(cx.debug_bounds("redis-key-no-value").is_none());
+
+        cx.simulate_mouse_move(viewport.center(), None, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_event(ScrollEvent {
+            position: viewport.center(),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(-240.0))),
+            touch_phase: TouchPhase::Moved,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let scrolled = cx.debug_bounds("redis-key-error-notice").unwrap();
+        assert!(scrolled.origin.y < notice.origin.y);
+        assert_eq!(cx.debug_bounds("redis-key-load-retry").unwrap(), retry);
+        panel.read_with(cx, |panel, _| {
+            assert_eq!(panel.error.as_deref(), Some(error.as_str()));
+        });
+
+        requested_limit.store(0, Ordering::SeqCst);
+        cx.simulate_click(retry.center(), Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(
+            requested_limit.load(Ordering::SeqCst),
+            MAX_REDIS_LOADED_ITEMS
+        );
+        assert!(cx.debug_bounds("redis-hash-block").is_some());
+        assert!(cx.debug_bounds("redis-key-load-failure").is_none());
+
+        // Independent metadata failures must not hide an already loaded value.
+        panel.update(cx, |panel, cx| {
+            panel.ttl_error = Some("mock TTL failure".into());
+            panel.size_error = Some("mock size failure".into());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("redis-hash-block").is_some());
+        assert!(cx.debug_bounds("redis-key-load-failure").is_none());
+        panel.read_with(cx, |panel, _| {
+            assert_eq!(panel.current_key(), Some("test:feedback"));
+            assert!(matches!(panel.value.as_ref(), Some(RedisValue::Hash(_))));
+            assert!(panel.ttl_error.is_some());
+            assert!(panel.size_error.is_some());
+        });
+    }
+}
