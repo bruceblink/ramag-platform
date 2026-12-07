@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::StatefulInteractiveElement as _;
 
 impl Render for KeyTreePanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -33,8 +34,10 @@ impl Render for KeyTreePanel {
             format!("正在准备全库搜索“{}”…", self.query)
         } else if self.loading {
             format!("{pattern_note}已加载 {total} 个 key…（扫描中，可点⏹停止）")
-        } else if let Some(ref e) = self.error {
-            e.clone()
+        } else if feedback::visible_error(self).is_some() {
+            format!("扫描失败 · 已保留 {total} 个 key")
+        } else if !self.has_loaded && total == 0 && !self.truncated && !self.resource_limited {
+            "尚未取得扫描结果".to_string()
         } else if !in_search {
             format!(
                 "{pattern_note}共 {total} 个 key{}",
@@ -249,48 +252,12 @@ impl Render for KeyTreePanel {
 
         let row_count = visible_rc.len();
 
-        let empty_hint =
-            !self.loading && total == 0 && self.config.is_some() && self.error.is_none();
-
+        let error_banner = (row_count > 0)
+            .then(|| feedback::visible_error(self))
+            .flatten()
+            .map(|error| feedback::render_error(error, true, cx));
         let body: gpui_kit::AnyElement = if row_count == 0 {
-            if self.search_pending {
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .py(px(28.0))
-                    .text_center()
-                    .text_sm()
-                    .text_color(muted_fg)
-                    .child("正在全库搜索…")
-                    .into_any_element()
-            } else if empty_hint {
-                // 空态分场景：服务端 MATCH 零命中 ≠ 空库；本地过滤零命中另有「匹配 0/N」计数
-                let hint = match &self.match_pattern {
-                    Some(p) => format!("没有匹配 MATCH {p} 的 key（服务端已全库扫描）"),
-                    None => "DB 内没有 key".to_string(),
-                };
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .py(px(28.0))
-                    .text_center()
-                    .text_sm()
-                    .text_color(muted_fg)
-                    .child(hint)
-                    .into_any_element()
-            } else if !self.loading && in_search && self.error.is_none() {
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .py(px(28.0))
-                    .text_center()
-                    .text_sm()
-                    .text_color(muted_fg)
-                    .child(format!("没有匹配“{}”的 key", self.query))
-                    .into_any_element()
-            } else {
-                div().flex_1().min_h_0().into_any_element()
-            }
+            feedback::render_empty_tree(self, cx)
         } else {
             let visible_for_closure = visible_rc.clone();
             let selected_for_closure = selected.clone();
@@ -327,8 +294,10 @@ impl Render for KeyTreePanel {
             && self.resume_cursor.is_some()
             && !self.loading;
         let status_bar = h_flex()
+            .debug_selector(|| "redis-tree-status-bar".into())
             .flex_none()
             .w_full()
+            .min_w_0()
             .items_center()
             .justify_between()
             .px(px(10.0))
@@ -337,12 +306,23 @@ impl Render for KeyTreePanel {
             .border_color(border)
             .text_xs()
             .text_color(muted_fg)
-            .child(count_label)
+            .gap_2()
+            .child(
+                div()
+                    .id("redis-tree-status-text")
+                    .flex_1()
+                    .min_w_0()
+                    .max_h(px(56.0))
+                    .overflow_y_scroll()
+                    .child(div().w_full().min_w_0().whitespace_normal().child(count_label)),
+            )
             .when(can_load_more, |bar| {
                 bar.child(
                     ramag_ui::clickable_button("redis-key-load-more")
                         .ghost()
                         .xsmall()
+                        .flex_none()
+                        .debug_selector(|| "redis-key-load-more".into())
                         .label("继续")
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.load_more(cx);
@@ -363,6 +343,7 @@ impl Render for KeyTreePanel {
             .child(db_row)
             .child(header)
             .children(transfer_row)
+            .children(error_banner)
             .child(body)
             .child(status_bar)
     }
