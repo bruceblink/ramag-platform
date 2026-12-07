@@ -225,6 +225,7 @@ impl Render for KeyDetailPanel {
 
         let Some(key) = self.key.clone() else {
             return v_flex()
+                .id("redis-key-unselected-scroll")
                 .size_full()
                 .bg(bg)
                 .track_focus(&self.focus_handle)

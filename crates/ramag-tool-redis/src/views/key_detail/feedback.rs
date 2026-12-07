@@ -1,7 +1,7 @@
 //! Redis Key detail state notices and fixed retry action.
 
 use gpui_kit::component::{Sizable as _, v_flex};
-use gpui_kit::{AnyElement, Context, Div, Role, prelude::*, px};
+use gpui_kit::{AnyElement, Context, Role, prelude::*};
 use ramag_ui::pulse_ui::{PulseStatus, pulse_status_notice_with_label};
 
 use super::KeyDetailPanel;
@@ -12,7 +12,7 @@ pub(super) fn notice(
     label: &'static str,
     message: String,
     cx: &gpui_kit::App,
-) -> Div {
+) -> impl IntoElement + use<> {
     let role = if status == PulseStatus::Failed {
         Role::Alert
     } else {
