@@ -90,6 +90,8 @@ impl Render for CollectionTreePanel {
 
         let editor_visible = self.editor_visible;
         let search_row = h_flex()
+            .debug_selector(|| "mongo-tree-toolbar".into())
+            .flex_none()
             .w_full()
             .items_center()
             .px(px(10.0))
@@ -122,6 +124,8 @@ impl Render for CollectionTreePanel {
             )
             .child(
                 ramag_ui::clickable_button("refresh-mongo-tree")
+                    .debug_selector(|| "mongo-tree-refresh".into())
+                    .flex_none()
                     .ghost()
                     .xsmall()
                     .icon(ramag_ui::icons::refresh_cw())
@@ -140,6 +144,8 @@ impl Render for CollectionTreePanel {
 
         let tree_view = self.tree_rows_view(&filter);
         let tree_rows = tree_view.rows;
+        let has_rows = !tree_rows.is_empty();
+        let feedback = feedback::render_feedback(self, &filter, has_rows, cx);
         let body = uniform_list(
             "mongo-tree-rows",
             tree_rows.len(),
@@ -155,6 +161,7 @@ impl Render for CollectionTreePanel {
         .track_scroll(&self.uniform_scroll)
         .px(px(2.0))
         .py(px(4.0))
+        .min_h_0()
         .flex_1();
 
         let total_dbs = self.databases.len();
@@ -169,8 +176,16 @@ impl Render for CollectionTreePanel {
             .iter()
             .filter(|database| show_system || !is_system_db(&database.name))
             .count();
+        if self.loading {
+            footer_text.push_str(" · 加载数据库中");
+        }
+        if self.search_loading {
+            footer_text.push_str(" · 搜索中");
+        }
         if !filter.is_empty() && searchable_dbs > AUTO_LOAD_MAX_DATABASES {
-            footer_text.push_str(" · 库过多，搜索仅覆盖已展开的库");
+            footer_text.push_str(" · 库过多，搜索仅覆盖已加载的库");
+        } else if feedback::search_coverage_incomplete(self, &filter) {
+            footer_text.push_str(" · 搜索范围不完整");
         }
         if self.mutation_gate.is_busy() {
             footer_text.push_str(" · 写操作执行中…");
@@ -190,11 +205,17 @@ impl Render for CollectionTreePanel {
             .child(header)
             .child(search_row)
             .children(transfer_row)
-            .child(body)
+            .children(feedback)
+            .when(has_rows, |root| root.child(body))
             .child(
                 div()
+                    .id("mongo-tree-footer")
+                    .debug_selector(|| "mongo-tree-footer".into())
                     .flex_none()
                     .w_full()
+                    .min_w_0()
+                    .max_h(px(56.0))
+                    .overflow_y_scroll()
                     .px_2()
                     .py(px(4.0))
                     .border_t_1()

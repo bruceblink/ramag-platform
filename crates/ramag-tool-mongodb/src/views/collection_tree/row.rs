@@ -11,6 +11,7 @@ use gpui_kit::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
 };
 use ramag_domain::entities::{MongoDatabase, contains_case_insensitive};
+use ramag_ui::pulse_ui::{PulseStatus, pulse_status_badge_with_label};
 
 use super::{CollectionTreePanel, ExpandedState, is_system_db};
 
@@ -21,16 +22,13 @@ pub(super) enum TreeRow {
         is_expanded: bool,
     },
     DbPlaceholder {
-        text: String,
-        is_error: bool,
+        database_index: usize,
+        status: PulseStatus,
+        label: &'static str,
     },
     Collection {
         database_index: usize,
         collection_index: usize,
-    },
-    GlobalPlaceholder {
-        text: String,
-        is_error: bool,
     },
 }
 
@@ -77,8 +75,6 @@ impl CollectionTreePanel {
             &self.databases,
             &self.expanded,
             &self.open_databases,
-            self.loading,
-            self.error.as_deref(),
             self.show_system,
             filter,
         );
@@ -96,7 +92,6 @@ impl CollectionTreePanel {
         let accent = theme.accent;
         let accent_fg = theme.accent_foreground;
         let muted_bg = theme.muted;
-        let danger = theme.danger;
 
         match row {
             TreeRow::Database {
@@ -118,8 +113,10 @@ impl CollectionTreePanel {
                 let name_for_click = name.clone();
                 let name_for_menu = name.clone();
                 let entity_for_menu = cx.entity().clone();
+                let index = *database_index;
                 h_flex()
                     .id(SharedString::from(format!("mongo-db-row-{database_index}")))
+                    .debug_selector(move || format!("mongo-db-row-{index}"))
                     .h(px(28.0))
                     .flex_none()
                     .items_center()
@@ -165,16 +162,22 @@ impl CollectionTreePanel {
                     })
                     .into_any_element()
             }
-            TreeRow::DbPlaceholder { text, is_error } => div()
-                .h(px(28.0))
-                .flex_none()
-                .flex()
-                .items_center()
-                .px(px(28.0))
-                .text_xs()
-                .text_color(if *is_error { danger } else { muted_fg })
-                .child(SharedString::from(text.clone()))
-                .into_any_element(),
+            TreeRow::DbPlaceholder {
+                database_index,
+                status,
+                label,
+            } => {
+                let index = *database_index;
+                h_flex()
+                    .id(SharedString::from(format!("mongo-db-state-{index}")))
+                    .debug_selector(move || format!("mongo-db-state-{index}"))
+                    .h(px(28.0))
+                    .flex_none()
+                    .items_center()
+                    .px(px(28.0))
+                    .child(pulse_status_badge_with_label(*status, *label, cx))
+                    .into_any_element()
+            }
             TreeRow::Collection {
                 database_index,
                 collection_index,
@@ -207,10 +210,13 @@ impl CollectionTreePanel {
                 let name_for_menu = name.clone();
                 let is_view_for_menu = is_view;
                 let entity_for_menu = cx.entity().clone();
+                let db_index = *database_index;
+                let coll_index = *collection_index;
                 let mut row = h_flex()
                     .id(SharedString::from(format!(
                         "mongo-coll-row-{database_index}-{collection_index}"
                     )))
+                    .debug_selector(move || format!("mongo-coll-row-{db_index}-{coll_index}"))
                     .h(px(28.0))
                     .flex_none()
                     .items_center()
@@ -273,50 +279,18 @@ impl CollectionTreePanel {
                 })
                 .into_any_element()
             }
-            TreeRow::GlobalPlaceholder { text, is_error } => div()
-                .h(px(28.0))
-                .flex_none()
-                .flex()
-                .items_center()
-                .px(px(12.0))
-                .text_xs()
-                .text_color(if *is_error { danger } else { muted_fg })
-                .child(SharedString::from(text.clone()))
-                .into_any_element(),
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn build_tree_rows(
     databases: &[MongoDatabase],
     expanded: &HashMap<String, ExpandedState>,
     open_databases: &HashSet<String>,
-    loading: bool,
-    error: Option<&str>,
     show_system: bool,
     filter: &str,
 ) -> TreeRowsView {
     let mut rows = Vec::with_capacity(databases.len().saturating_mul(2));
-    if loading && databases.is_empty() {
-        rows.push(TreeRow::GlobalPlaceholder {
-            text: "加载中…".into(),
-            is_error: false,
-        });
-    }
-    if let Some(error) = error {
-        rows.push(TreeRow::GlobalPlaceholder {
-            text: error.to_string(),
-            is_error: true,
-        });
-    }
-    if !loading && databases.is_empty() && error.is_none() {
-        rows.push(TreeRow::GlobalPlaceholder {
-            text: "（无数据库）".into(),
-            is_error: false,
-        });
-    }
-
     let has_filter = !filter.is_empty();
     let mut visible_databases = 0;
     for (database_index, database) in databases.iter().enumerate() {
@@ -343,25 +317,35 @@ fn build_tree_rows(
             is_expanded,
         });
         let Some(state) = state.filter(|_| is_expanded) else {
+            if is_expanded {
+                rows.push(TreeRow::DbPlaceholder {
+                    database_index,
+                    status: PulseStatus::Unavailable,
+                    label: "尚未加载",
+                });
+            }
             continue;
         };
 
         if state.loading {
             rows.push(TreeRow::DbPlaceholder {
-                text: "加载中…".into(),
-                is_error: false,
+                database_index,
+                status: PulseStatus::Warming,
+                label: "加载中",
             });
         }
-        if let Some(error) = &state.error {
+        if state.error.is_some() {
             rows.push(TreeRow::DbPlaceholder {
-                text: error.clone(),
-                is_error: true,
+                database_index,
+                status: PulseStatus::Failed,
+                label: "加载失败",
             });
         }
         if !state.loading && state.error.is_none() && state.collections.is_empty() {
             rows.push(TreeRow::DbPlaceholder {
-                text: "（空）".into(),
-                is_error: false,
+                database_index,
+                status: PulseStatus::Unavailable,
+                label: "无集合",
             });
         }
         for (collection_index, collection) in state.collections.iter().enumerate() {
@@ -410,7 +394,7 @@ mod tests {
         )]);
         let open = HashSet::new();
 
-        let searching = build_tree_rows(&databases, &expanded, &open, false, None, false, "über");
+        let searching = build_tree_rows(&databases, &expanded, &open, false, "über");
         assert!(searching.rows.iter().any(|row| matches!(
             row,
             TreeRow::Collection {
@@ -419,7 +403,7 @@ mod tests {
             }
         )));
 
-        let cleared = build_tree_rows(&databases, &expanded, &open, false, None, false, "");
+        let cleared = build_tree_rows(&databases, &expanded, &open, false, "");
         assert_eq!(cleared.rows.len(), 1);
         assert!(matches!(
             &cleared.rows[0],

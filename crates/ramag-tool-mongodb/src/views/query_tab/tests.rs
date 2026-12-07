@@ -9,7 +9,7 @@ use ramag_domain::traits::Storage;
 use super::{MongoQueryTab, find_command_template};
 
 #[derive(Default)]
-struct NoopStorage;
+pub(in crate::views) struct NoopStorage;
 
 #[async_trait::async_trait]
 impl Storage for NoopStorage {
