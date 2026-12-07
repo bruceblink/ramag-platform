@@ -35,7 +35,7 @@ pub(in crate::views) fn render_table(
     }
 
     if let Some(blocker) = panel.row_search_blocker(cx) {
-        return render_row_search_blocker(blocker, muted_fg, cx.theme().danger);
+        return render_row_search_blocker(blocker, cx);
     }
     // 排序、筛选与列宽估算可能扫描大结果集，统一在受限工作池构建。
     let Some(view) = ensure_display_view(panel, result, cx) else {

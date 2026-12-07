@@ -16,6 +16,7 @@ use crate::actions::{
     CopyCellAsCsv, CopyCellAsJson, CopyCellAsSql, CopyCellValue, CopySelectedColumn, FindInResults,
     OpenCellValueViewer,
 };
+use crate::views::result_feedback::render_result_notice;
 use crate::views::result_table::render_result_view;
 use crate::views::result_value::{CellCopyFormat, format_cell_value};
 
@@ -38,29 +39,25 @@ impl Render for ResultPanel {
         // Ok 仅克隆 Arc，避免借用 state 时无法启动异步派生视图任务。
         let state = self.state.clone();
         let content = match state {
-            ResultState::Empty => v_flex()
-                .size_full()
-                .items_center()
-                .justify_center()
-                .gap_1()
-                .text_color(muted_fg)
-                .text_xs()
-                .child("点左侧表名查看数据")
-                .child(format!(
-                    "或按 {} 唤出 SQL 编辑器，再按 {} 运行",
+            ResultState::Empty => render_result_notice(
+                "sql-result-empty",
+                PulseStatus::Unavailable,
+                "尚无结果",
+                format!(
+                    "点左侧表名查看数据，或按 {} 唤出 SQL 编辑器，再按 {} 运行。",
                     primary_shortcut("E"),
                     primary_shortcut("Enter")
-                ))
-                .into_any_element(),
+                ),
+                cx,
+            ),
 
-            ResultState::Running => v_flex()
-                .size_full()
-                .items_center()
-                .justify_center()
-                .text_color(muted_fg)
-                .text_xs()
-                .child("执行中…")
-                .into_any_element(),
+            ResultState::Running => render_result_notice(
+                "sql-result-running",
+                PulseStatus::Warming,
+                "执行中",
+                "正在等待查询结果。".into(),
+                cx,
+            ),
 
             ResultState::Error(msg) => {
                 let msg_for_copy = msg.clone();
@@ -146,15 +143,13 @@ impl Render for ResultPanel {
                     .into_any_element()
             }
 
-            ResultState::Released(msg) => v_flex()
-                .size_full()
-                .items_center()
-                .justify_center()
-                .px_4()
-                .text_xs()
-                .text_color(theme.warning)
-                .child(msg)
-                .into_any_element(),
+            ResultState::Released(msg) => render_result_notice(
+                "sql-result-released",
+                PulseStatus::Unavailable,
+                "结果已释放",
+                msg,
+                cx,
+            ),
 
             ResultState::Ok(result) if self.plan.enabled => super::plan::render_plan(
                 self,
