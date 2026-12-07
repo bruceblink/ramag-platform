@@ -1,6 +1,8 @@
 use super::*;
+use gpui_kit::Role;
 use gpui_kit::component::{IconName, notification::Notification};
 use ramag_ui::PointerDropdownMenu as _;
+use ramag_ui::pulse_ui::{PulseStatus, pulse_status_notice_with_label};
 
 /// Builds the MongoDB page-size menu and emits a bounded pager update event.
 fn render_page_size_selector(current: usize, panel: Entity<ResultPanel>) -> impl IntoElement {
@@ -64,15 +66,19 @@ impl Render for ResultPanel {
         let bg = cx.theme().background;
         let border = cx.theme().border;
         let muted = cx.theme().muted_foreground;
-        let danger = cx.theme().danger;
-
         if self.running {
             return v_flex()
                 .size_full()
                 .min_w_0()
                 .bg(bg)
                 .child(toolbar::render(self, cx))
-                .child(empty_hint("执行中…", muted))
+                .child(state_hint(
+                    "mongo-result-running",
+                    PulseStatus::Warming,
+                    "执行中",
+                    "正在等待命令结果。".into(),
+                    cx,
+                ))
                 .into_any_element();
         }
         if let Some(err) = self.error.clone() {
@@ -81,7 +87,7 @@ impl Render for ResultPanel {
                 .min_w_0()
                 .bg(bg)
                 .child(toolbar::render(self, cx))
-                .child(error_hint(err, danger, cx))
+                .child(error_hint(err, cx))
                 .into_any_element();
         }
         let Some((affected, elapsed, truncated)) = self
@@ -94,22 +100,45 @@ impl Render for ResultPanel {
                 .min_w_0()
                 .bg(bg)
                 .child(toolbar::render(self, cx))
-                .child(empty_hint(
-                    "（点击左侧 collection 自动开 Tab，或在编辑器写命令后运行）",
-                    muted,
+                .child(state_hint(
+                    "mongo-result-empty",
+                    PulseStatus::Unavailable,
+                    "尚无结果",
+                    "点击左侧 collection 自动开 Tab，或在编辑器写命令后运行。".into(),
+                    cx,
                 ))
                 .into_any_element();
         };
         let total_docs = self.docs_arc.as_ref().map_or(0, |docs| docs.len());
         let Some(table_arc) = self.table.clone() else {
-            let hint = if self.table_building {
-                format!("正在构建表格视图…（{total_docs} 条文档）")
+            let (selector, status, label, hint) = if self.table_building {
+                (
+                    "mongo-result-building",
+                    PulseStatus::Warming,
+                    "构建中",
+                    format!("正在构建表格视图（{total_docs} 条文档）。"),
+                )
             } else if affected > 0 {
-                format!("已执行写操作，影响 {affected} 条")
+                (
+                    "mongo-result-affected",
+                    PulseStatus::Current,
+                    "已执行",
+                    format!("写操作影响 {affected} 条。"),
+                )
             } else if self.is_drilled() {
-                "（空）".to_string()
+                (
+                    "mongo-result-drill-empty",
+                    PulseStatus::Unavailable,
+                    "空结果",
+                    "当前钻取层没有文档。".into(),
+                )
             } else {
-                "（无文档返回）".to_string()
+                (
+                    "mongo-result-no-documents",
+                    PulseStatus::Unavailable,
+                    "无文档",
+                    "本次命令未返回文档。".into(),
+                )
             };
             let mut root = v_flex()
                 .size_full()
@@ -119,13 +148,25 @@ impl Render for ResultPanel {
             if self.is_drilled() {
                 root = root.child(self.render_breadcrumb(cx));
             }
-            return root.child(empty_hint(hint, muted)).into_any_element();
+            return root
+                .child(state_hint(selector, status, label, hint, cx))
+                .into_any_element();
         };
 
         if let Some(blocker) = self.row_search_blocker(cx) {
-            let (hint, color) = match blocker {
-                RowSearchBlocker::Converting => ("正在通过外部程序转换 ID…".to_string(), muted),
-                RowSearchBlocker::Error(error) => (format!("ID 转换失败：{error}"), danger),
+            let (selector, status, label, hint) = match blocker {
+                RowSearchBlocker::Converting => (
+                    "mongo-result-id-converting",
+                    PulseStatus::Warming,
+                    "转换中",
+                    "正在通过外部程序转换 ID。".into(),
+                ),
+                RowSearchBlocker::Error(error) => (
+                    "mongo-result-id-error",
+                    PulseStatus::Failed,
+                    "ID 转换失败",
+                    error,
+                ),
             };
             let mut root = v_flex()
                 .size_full()
@@ -135,7 +176,9 @@ impl Render for ResultPanel {
             if self.is_drilled() {
                 root = root.child(self.render_breadcrumb(cx));
             }
-            return root.child(empty_hint(hint, color)).into_any_element();
+            return root
+                .child(state_hint(selector, status, label, hint, cx))
+                .into_any_element();
         }
 
         // 路径过滤可临时生成只读钻取视图。
@@ -203,12 +246,27 @@ impl Render for ResultPanel {
 
         let col_indices = self.filtered_column_indices(cx);
         let Some((row_indices, rows_filtered)) = self.display_row_indices(cx) else {
-            let (hint, hint_color) = if self.row_view_building {
-                (format!("正在筛选 / 排序…（{total_docs} 行）"), muted)
+            let (selector, status, label, hint) = if self.row_view_building {
+                (
+                    "mongo-result-filtering",
+                    PulseStatus::Warming,
+                    "处理中",
+                    format!("正在筛选 / 排序（{total_docs} 行）。"),
+                )
             } else if let Some(error) = &self.row_view_error {
-                (error.clone(), danger)
+                (
+                    "mongo-result-row-view-error",
+                    PulseStatus::Failed,
+                    "行视图失败",
+                    error.clone(),
+                )
             } else {
-                ("正在准备行视图…".to_string(), muted)
+                (
+                    "mongo-result-row-view-pending",
+                    PulseStatus::Warming,
+                    "准备中",
+                    "正在准备行视图。".into(),
+                )
             };
             let mut root = v_flex()
                 .size_full()
@@ -218,7 +276,9 @@ impl Render for ResultPanel {
             if self.is_drilled() {
                 root = root.child(self.render_breadcrumb(cx));
             }
-            return root.child(empty_hint(hint, hint_color)).into_any_element();
+            return root
+                .child(state_hint(selector, status, label, hint, cx))
+                .into_any_element();
         };
         let filtered_rows = row_indices.len();
         let visible_selected = if rows_filtered {
@@ -454,56 +514,79 @@ fn flatten_hint(
         )))
 }
 
-fn empty_hint(
-    text: impl Into<SharedString>,
-    color: gpui_kit::Hsla,
+fn state_hint(
+    selector: &'static str,
+    status: PulseStatus,
+    label: &'static str,
+    message: String,
+    cx: &gpui_kit::App,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    div()
+    let role = if status == PulseStatus::Failed {
+        Role::Alert
+    } else {
+        Role::Status
+    };
+    v_flex()
         .id("mongo-result-hint")
+        .debug_selector(|| "mongo-result-state-scroll".into())
+        .w_full()
         .flex_1()
-        .flex()
-        .items_center()
-        .justify_center()
-        .px(px(12.0))
-        .py(px(10.0))
-        .text_xs()
-        .text_color(color)
-        .child(text.into())
+        .min_w_0()
+        .min_h_0()
+        .p_4()
+        .overflow_y_scroll()
+        .child(
+            pulse_status_notice_with_label(status, label, message.clone(), cx)
+                .id(selector)
+                .debug_selector(move || selector.into())
+                .role(role)
+                .aria_label(format!("{label}：{message}"))
+                .flex_none()
+                .whitespace_normal(),
+        )
 }
 
-fn error_hint(
-    text: String,
-    color: gpui_kit::Hsla,
-    cx: &mut Context<ResultPanel>,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+fn error_hint(text: String, cx: &mut Context<ResultPanel>) -> gpui_kit::Stateful<gpui_kit::Div> {
     v_flex()
         .id("mongo-result-error")
         .debug_selector(|| "mongo-result-error".into())
+        .w_full()
         .flex_1()
         .min_w_0()
-        .items_center()
-        .justify_center()
+        .min_h_0()
         .gap_2()
         .p_4()
         .child(
-            div()
-                .w_full()
-                .min_w_0()
-                .whitespace_normal()
-                .text_xs()
-                .text_color(color)
-                .child(SharedString::from(text)),
+            h_flex().flex_none().items_center().child(
+                ramag_ui::clickable_button("mongo-result-retry")
+                    .debug_selector(|| "mongo-result-retry".into())
+                    .outline()
+                    .small()
+                    .icon(IconName::Play)
+                    .label("重试")
+                    .tooltip("重新执行当前编辑器中的 MongoDB 命令")
+                    .on_click(cx.listener(|_, _: &gpui_kit::ClickEvent, _, cx| {
+                        cx.emit(ResultEvent::Refresh);
+                    })),
+            ),
         )
         .child(
-            ramag_ui::clickable_button("mongo-result-retry")
-                .debug_selector(|| "mongo-result-retry".into())
-                .outline()
-                .small()
-                .icon(IconName::Play)
-                .label("重试")
-                .tooltip("重新执行当前编辑器中的 MongoDB 命令")
-                .on_click(cx.listener(|_, _: &gpui_kit::ClickEvent, _, cx| {
-                    cx.emit(ResultEvent::Refresh);
-                })),
+            v_flex()
+                .id("mongo-result-error-scroll")
+                .debug_selector(|| "mongo-result-error-scroll".into())
+                .w_full()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(
+                    pulse_status_notice_with_label(PulseStatus::Failed, "失败", text.clone(), cx)
+                        .id("mongo-result-error-notice")
+                        .debug_selector(|| "mongo-result-error-notice".into())
+                        .role(Role::Alert)
+                        .aria_label(text)
+                        .flex_none()
+                        .whitespace_normal(),
+                ),
         )
 }

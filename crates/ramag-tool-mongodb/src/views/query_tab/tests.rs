@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui_kit::{Modifiers, TestAppContext, px, size};
+use gpui_kit::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, point, px, size};
 use ramag_app::MongoService;
 use ramag_domain::entities::{ConnectionConfig, ConnectionId, QueryRecord, QueryRecordId};
 use ramag_domain::error::Result;
@@ -127,4 +127,99 @@ fn mongo_failure_retry_stays_inside_three_window_widths(cx: &mut TestAppContext)
             .as_deref()
             .is_some_and(|message| message.starts_with("JSON 解析失败："))
     }));
+}
+
+#[gpui_kit::test]
+fn mongo_result_feedback_scrolls_and_keeps_retry_visible(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let service = Arc::new(MongoService::new(
+        Arc::new(ramag_infra_mongodb::MongoDriver::new()),
+        Arc::new(NoopStorage),
+    ));
+    let config = ConnectionConfig::new_mongodb("状态反馈", "127.0.0.1", 27017);
+    let (tab, cx) = cx.add_window_view(|window, cx| {
+        MongoQueryTab::new(
+            service,
+            config,
+            Some("admin".to_string()),
+            ramag_ui::ResultMemoryBudget::default(),
+            window,
+            cx,
+        )
+    });
+    let message = "模拟 MongoDB 查询失败，请检查当前连接与命令。\n".repeat(180);
+    for (mode, width, height) in [
+        (ramag_ui::Mode::Light, 1024.0, 768.0),
+        (ramag_ui::Mode::Dark, 1440.0, 900.0),
+    ] {
+        cx.update(|_, app| ramag_ui::apply_theme(mode, app));
+        cx.simulate_resize(size(px(width), px(height)));
+        tab.update_in(cx, |tab, window, cx| {
+            tab.editor.update(cx, |editor, cx| {
+                editor.set_value("{".to_string(), window, cx);
+            });
+            tab.result.update(cx, |result, cx| {
+                result.set_running(cx);
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("mongo-result-running").is_some());
+        assert!(cx.debug_bounds("mongo-result-error").is_none());
+
+        tab.update(cx, |tab, cx| {
+            tab.result.update(cx, |result, cx| {
+                result.set_error(message.clone(), cx);
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let error = cx.debug_bounds("mongo-result-error").unwrap();
+        let retry = cx.debug_bounds("mongo-result-retry").unwrap();
+        let viewport = cx.debug_bounds("mongo-result-error-scroll").unwrap();
+        let notice = cx.debug_bounds("mongo-result-error-notice").unwrap();
+        assert!(viewport.size.height > px(0.0));
+        assert!(viewport.bottom() <= error.bottom());
+        assert!(viewport.right() <= error.right());
+        assert!(retry.bottom() <= viewport.origin.y);
+        assert!(notice.size.height > viewport.size.height);
+        assert!(cx.debug_bounds("mongo-result-running").is_none());
+
+        cx.simulate_mouse_move(viewport.center(), None, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_event(ScrollEvent {
+            position: viewport.center(),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(-240.0))),
+            touch_phase: TouchPhase::Moved,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let scrolled = cx.debug_bounds("mongo-result-error-notice").unwrap();
+        assert!(scrolled.origin.y < notice.origin.y);
+        assert_eq!(cx.debug_bounds("mongo-result-retry").unwrap(), retry);
+        tab.read_with(cx, |tab, cx| {
+            assert_eq!(tab.result.read(cx).error.as_deref(), Some(message.as_str()));
+            assert_eq!(tab.editor.read(cx).value().to_string(), "{");
+        });
+
+        // Invalid JSON must take the real retry/parse path without a server connection.
+        cx.simulate_click(retry.center(), Modifiers::default());
+        cx.run_until_parked();
+        assert!(tab.read_with(cx, |tab, cx| {
+            tab.result
+                .read(cx)
+                .error
+                .as_deref()
+                .is_some_and(|message| message.starts_with("JSON 解析失败："))
+        }));
+
+        tab.update(cx, |tab, cx| {
+            tab.result.update(cx, |result, cx| {
+                result.restore_idle(None, cx);
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("mongo-result-empty").is_some());
+        assert!(cx.debug_bounds("mongo-result-error").is_none());
+    }
 }
