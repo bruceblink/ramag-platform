@@ -1,5 +1,64 @@
 use super::*;
 
+use ramag_app::{
+    PluginPackageCatalog, PluginPackageCatalogDocument, PluginPackageCatalogSignedEnvelope,
+    PluginPackageCatalogTrustPolicy, PluginPackageCatalogTrustedKey,
+};
+
+const VERIFIED_SOURCE: &str = "https://plugins.example.test/catalog.json";
+
+// Deterministic fixture signed offline with the public test seed [7; 32].
+// The production verification path is used; no trusted state is fabricated.
+fn signed_catalog_fixture() -> (
+    PluginPackageCatalogDocument,
+    PluginPackageCatalogTrustPolicy,
+) {
+    let mut entry = catalog_plugin();
+    entry.archive_sha256 =
+        "ee2cc4e912b2aa9fd37f005dfbaf1496ebdf36f093f63764d230e37775873898".into();
+    let envelope = PluginPackageCatalogSignedEnvelope {
+        format_version: 2,
+        key_id: "test-key".into(),
+        payload: PluginPackageCatalog {
+            format_version: 1,
+            entries: vec![entry],
+        },
+        signature: concat!(
+            "UJNL0Ex_xaxIJWRxjG7KWfuM-tOQGDtinHIaawjdB3f4vErG4KxPf5ZRkGOL0MQ-",
+            "UWqggW4Ufn7iLE0JURfACQ",
+        )
+        .into(),
+    };
+    let key = PluginPackageCatalogTrustedKey::new(
+        "test-key",
+        [
+            234, 74, 108, 99, 226, 156, 82, 10, 190, 245, 80, 123, 19, 46, 197, 249,
+            149, 71, 118, 174, 190, 190, 123, 146, 66, 30, 234, 105, 20, 70, 210, 44,
+        ],
+        "https://plugins.example.test/",
+    )
+    .unwrap();
+    let policy = PluginPackageCatalogTrustPolicy::new([key]).unwrap();
+    let bytes = serde_json::to_vec(&envelope).unwrap();
+    let document =
+        PluginPackageCatalogDocument::parse_json(&bytes, VERIFIED_SOURCE, &policy).unwrap();
+    (document, policy)
+}
+
+fn set_verified_catalog(
+    view: &mut PluginDiagnosticsView,
+    window: &mut Window,
+    cx: &mut Context<PluginDiagnosticsView>,
+) -> PluginPackageCatalogEntry {
+    let (document, _) = signed_catalog_fixture();
+    let entry = document.entries()[0].clone();
+    view.set_catalog_source_url(Some(VERIFIED_SOURCE.into()), window, cx);
+    view.set_catalog_document(Some(document), Some(VERIFIED_SOURCE.into()), None, cx);
+    assert!(view.catalog_actions_allowed(cx));
+    entry
+}
+
+
 #[gpui_kit::test]
 fn catalog_source_controls_stay_inside_supported_widths(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
@@ -159,11 +218,10 @@ fn empty_plugin_diagnostics_shows_bounded_states(cx: &mut TestAppContext) {
 fn catalog_download_without_service_shows_bounded_error(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let host = Arc::new(StaticPluginHost::new(Arc::new(ToolRegistry::new())));
-    let (_, visual_cx) = cx.add_window_view(move |_, cx| PluginDiagnosticsTestHost {
+    let (_, visual_cx) = cx.add_window_view(move |window, cx| PluginDiagnosticsTestHost {
         view: cx.new(|view_cx| {
             let mut view = PluginDiagnosticsView::with_installations(host, Vec::new());
-            let entry = catalog_plugin();
-            view.set_catalog_entries(vec![entry.clone()], view_cx);
+            let entry = set_verified_catalog(&mut view, window, view_cx);
             view.download_package(entry, view_cx);
             view
         }),
@@ -189,11 +247,10 @@ fn catalog_download_without_service_shows_bounded_error(cx: &mut TestAppContext)
 fn downloaded_catalog_entry_shows_install_action(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let host = Arc::new(StaticPluginHost::new(Arc::new(ToolRegistry::new())));
-    let (_, visual_cx) = cx.add_window_view(move |_, cx| PluginDiagnosticsTestHost {
+    let (_, visual_cx) = cx.add_window_view(move |window, cx| PluginDiagnosticsTestHost {
         view: cx.new(|view_cx| {
             let mut view = PluginDiagnosticsView::with_installations(host, Vec::new());
-            let entry = catalog_plugin();
-            view.set_catalog_entries(vec![entry.clone()], view_cx);
+            let entry = set_verified_catalog(&mut view, window, view_cx);
             view.set_downloaded_packages(
                 vec![PluginPackageCachedArchive {
                     plugin_id: entry.id.clone(),
@@ -255,10 +312,11 @@ fn refreshed_catalog_restores_matching_download_cache(cx: &mut TestAppContext) {
             .is_empty()
     );
 
-    let (_, visual_cx) = cx.add_window_view(move |_, cx| PluginDiagnosticsTestHost {
+    let (_, visual_cx) = cx.add_window_view(move |window, cx| PluginDiagnosticsTestHost {
         view: cx.new(|view_cx| {
             let mut view = PluginDiagnosticsView::with_installations(host, Vec::new());
-            view.set_catalog_entries(vec![entry.clone()], view_cx);
+            let verified_entry = set_verified_catalog(&mut view, window, view_cx);
+            assert_eq!(verified_entry, entry);
             view.set_downloaded_packages(restored, view_cx);
             view
         }),
@@ -276,11 +334,10 @@ fn refreshed_catalog_restores_matching_download_cache(cx: &mut TestAppContext) {
 fn downloaded_catalog_entry_without_installer_shows_error(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let host = Arc::new(StaticPluginHost::new(Arc::new(ToolRegistry::new())));
-    let (_, visual_cx) = cx.add_window_view(move |_, cx| PluginDiagnosticsTestHost {
+    let (_, visual_cx) = cx.add_window_view(move |window, cx| PluginDiagnosticsTestHost {
         view: cx.new(|view_cx| {
             let mut view = PluginDiagnosticsView::with_installations(host, Vec::new());
-            let entry = catalog_plugin();
-            view.set_catalog_entries(vec![entry.clone()], view_cx);
+            let entry = set_verified_catalog(&mut view, window, view_cx);
             view.downloaded_packages.insert(
                 super::super::package_catalog::package_download_key(&entry),
                 std::path::PathBuf::from("/tmp/catalog.example.tar.gz"),
@@ -345,4 +402,116 @@ fn long_catalog_text_stays_inside_narrow_window(cx: &mut TestAppContext) {
         assert_inside(bounds, catalog);
         assert_inside(bounds, root);
     }
+}
+
+#[gpui_kit::test]
+fn unsigned_catalog_cannot_restore_cache_or_execute_actions(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let host = diagnostic_host();
+    let (_, visual_cx) = cx.add_window_view(move |window, cx| PluginDiagnosticsTestHost {
+        view: cx.new(|view_cx| {
+            let mut view = PluginDiagnosticsView::with_installations(host, Vec::new());
+            let entry = catalog_plugin();
+            let catalog = PluginPackageCatalog {
+                format_version: 1,
+                entries: vec![entry.clone()],
+            };
+            let document = PluginPackageCatalogDocument::parse_json(
+                &serde_json::to_vec(&catalog).unwrap(),
+                VERIFIED_SOURCE,
+                &PluginPackageCatalogTrustPolicy::builtin(),
+            )
+            .unwrap();
+            view.set_catalog_source_url(Some(VERIFIED_SOURCE.into()), window, view_cx);
+            view.set_catalog_document(
+                Some(document),
+                Some(VERIFIED_SOURCE.into()),
+                None,
+                view_cx,
+            );
+            view.set_downloaded_packages(
+                vec![PluginPackageCachedArchive {
+                    plugin_id: entry.id.clone(),
+                    version: entry.version.clone(),
+                    path: std::path::PathBuf::from("untrusted.tar.gz"),
+                }],
+                view_cx,
+            );
+            assert_eq!(view.catalog_entries, vec![entry.clone()]);
+            assert!(view.downloaded_packages.is_empty());
+            assert!(!view.catalog_actions_allowed(view_cx));
+            view.download_package(entry.clone(), view_cx);
+            view.install_downloaded_package(entry, view_cx);
+            assert!(view.downloading_package.is_none());
+            assert!(view.installing_package.is_none());
+            assert!(view.download_error.is_some());
+            view
+        }),
+    });
+    let visual_cx: &mut VisualTestContext = visual_cx;
+    visual_cx.run_until_parked();
+    visual_cx
+        .debug_bounds("plugin-package-catalog-trust")
+        .expect("未签名目录应显示信任状态");
+}
+
+#[gpui_kit::test]
+fn signed_catalog_gate_rejects_stale_entries_changed_source_and_refresh_failure(
+    cx: &mut TestAppContext,
+) {
+    cx.update(gpui_kit::component::init);
+    let host = diagnostic_host();
+    let (_, visual_cx) = cx.add_window_view(move |window, cx| PluginDiagnosticsTestHost {
+        view: cx.new(|view_cx| {
+            let mut view = PluginDiagnosticsView::with_installations(host, Vec::new());
+            let entry = set_verified_catalog(&mut view, window, view_cx);
+            assert!(view.authorize_catalog_entry(&entry, view_cx));
+            let mut stale = entry.clone();
+            stale.archive_sha256 = "f".repeat(64);
+            assert!(!view.authorize_catalog_entry(&stale, view_cx));
+
+            let input = view.catalog_source_url.clone().unwrap();
+            input.update(view_cx, |state, cx| {
+                state.set_value("https://other.example.test/catalog.json", window, cx);
+            });
+            assert!(!view.catalog_actions_allowed(view_cx));
+            assert!(!view.authorize_catalog_entry(&entry, view_cx));
+            input.update(view_cx, |state, cx| {
+                state.set_value(VERIFIED_SOURCE, window, cx);
+            });
+            assert!(view.catalog_actions_allowed(view_cx));
+
+            // No fetcher is configured in this isolated view. A refresh failure
+            // preserves the previous entries but cannot authorize their actions.
+            view.refresh_catalog(view_cx);
+            assert!(view.catalog_refresh_error.is_some());
+            assert_eq!(view.catalog_entries, vec![entry.clone()]);
+            assert!(!view.authorize_catalog_entry(&entry, view_cx));
+            view
+        }),
+    });
+    let visual_cx: &mut VisualTestContext = visual_cx;
+    visual_cx.run_until_parked();
+}
+
+#[test]
+fn signed_catalog_is_revalidated_on_reopen_and_rejects_a_different_source() {
+    let (document, policy) = signed_catalog_fixture();
+    let root = std::env::temp_dir().join(format!(
+        "ramag-ui-signed-catalog-reopen-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&root);
+    let store = ramag_app::PluginPackageCatalogStore::new(&root).unwrap();
+    store.save_document(&document).unwrap();
+    let restored = store.load_document(VERIFIED_SOURCE, &policy).unwrap().unwrap();
+    assert_eq!(restored.entries(), document.entries());
+    assert!(restored.trust().is_verified());
+    assert!(
+        store
+            .load_document("https://other.example.test/catalog.json", &policy)
+            .is_err()
+    );
+    assert_eq!(fs::read(store.path()).unwrap(), document.serialized_json());
+    fs::remove_dir_all(root).unwrap();
 }

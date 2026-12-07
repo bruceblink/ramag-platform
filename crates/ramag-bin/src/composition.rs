@@ -123,15 +123,13 @@ pub(super) fn build_plugin_host_with_storage(
     host
 }
 
-/// 启动时一次性装配可安装插件状态，避免在窗口构建阶段重复访问磁盘。
+/// 启动时装配安装状态；目录在窗口组合根按已保存来源重新核验。
 type PluginInstallationLoad = (
     Option<Arc<ramag_app::PluginInstallationStore>>,
     Option<Arc<ramag_app::PluginPackageInstaller>>,
     Vec<ramag_app::PluginInstallation>,
-    Vec<ramag_app::PluginPackageCatalogEntry>,
     Option<Arc<ramag_app::PluginPackageDownloader>>,
     Option<std::path::PathBuf>,
-    Vec<ramag_app::PluginPackageCachedArchive>,
 );
 
 pub(super) fn load_plugin_installations() -> PluginInstallationLoad {

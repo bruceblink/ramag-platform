@@ -25,6 +25,20 @@ impl SettingsView {
         cx.notify();
     }
 
+    /// 注入按已保存来源验证的目录文档及失败诊断。
+    pub fn set_plugin_catalog_document(
+        &mut self,
+        document: Option<ramag_app::PluginPackageCatalogDocument>,
+        source_url: Option<String>,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.plugin_diagnostics.update(cx, |view, cx| {
+            view.set_catalog_document(document, source_url, error, cx);
+        });
+        cx.notify();
+    }
+
     /// 注入插件状态存储，使插件设置页可以保存启用和禁用操作。
     pub fn set_plugin_installation_store(
         &mut self,

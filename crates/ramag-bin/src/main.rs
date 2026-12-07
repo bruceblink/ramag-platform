@@ -230,10 +230,8 @@ fn main() -> ExitCode {
         plugin_installation_store,
         plugin_package_installer,
         plugin_installations,
-        plugin_catalog_entries,
         plugin_package_downloader,
         plugin_package_download_root,
-        plugin_downloaded_packages,
     ) = load_plugin_installations();
     let container_service: Arc<ContainerService> = build_container_service();
     let container_registry_service = match build_container_registry_service() {
@@ -337,10 +335,8 @@ fn main() -> ExitCode {
         plugin_installation_store,
         plugin_package_installer,
         plugin_installations,
-        plugin_catalog_entries,
         plugin_package_downloader,
         plugin_package_download_root,
-        plugin_downloaded_packages,
         registry,
         conn_service,
         api_service,

@@ -18,10 +18,8 @@ pub(super) struct AppDeps {
     pub(super) plugin_installation_store: Option<Arc<ramag_app::PluginInstallationStore>>,
     pub(super) plugin_package_installer: Option<Arc<ramag_app::PluginPackageInstaller>>,
     pub(super) plugin_installations: Vec<ramag_app::PluginInstallation>,
-    pub(super) plugin_catalog_entries: Vec<ramag_app::PluginPackageCatalogEntry>,
     pub(super) plugin_package_downloader: Option<Arc<ramag_app::PluginPackageDownloader>>,
     pub(super) plugin_package_download_root: Option<std::path::PathBuf>,
-    pub(super) plugin_downloaded_packages: Vec<ramag_app::PluginPackageCachedArchive>,
     pub(super) registry: Arc<ToolRegistry>,
     pub(super) conn_service: Arc<ConnectionService>,
     pub(super) api_service: Arc<ApiService>,
@@ -155,10 +153,8 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
         plugin_installation_store,
         plugin_package_installer,
         plugin_installations,
-        plugin_catalog_entries,
         plugin_package_downloader,
         plugin_package_download_root,
-        plugin_downloaded_packages,
         registry,
         conn_service,
         api_service,
@@ -201,6 +197,42 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
                 None
             }
         });
+    // Re-read the document for the persisted source, also when reopening the window.
+    let (plugin_catalog_document, plugin_catalog_error) = match plugin_catalog_store.as_ref() {
+        Some(store) => match store.load_document(
+            plugin_catalog_source_url.as_deref().unwrap_or_default(),
+            &ramag_app::PluginPackageCatalogTrustPolicy::builtin(),
+        ) {
+            Ok(document) => (document, None),
+            Err(error) => {
+                warn!(
+                    operation = "plugin_catalog_load",
+                    error = %error,
+                    "本地插件目录校验失败"
+                );
+                (None, Some(error.to_string()))
+            }
+        },
+        None => (None, None),
+    };
+    let plugin_downloaded_packages = plugin_catalog_document
+        .as_ref()
+        .filter(|document| document.trust().is_verified())
+        .zip(plugin_package_download_root.as_ref())
+        .map(|(document, root)| {
+            match ramag_app::PluginPackageCache::new(root.clone()).restore(document.entries()) {
+                Ok(packages) => packages,
+                Err(error) => {
+                    warn!(
+                        operation = "plugin_package_cache_restore",
+                        error = %error,
+                        "插件包下载缓存恢复失败"
+                    );
+                    Vec::new()
+                }
+            }
+        })
+        .unwrap_or_default();
     let fallback = Bounds::centered(
         None,
         size(
@@ -319,7 +351,6 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
                 });
                 settings_view.update(cx, |view, cx| {
                     view.set_plugin_installations(plugin_installations.clone(), cx);
-                    view.set_plugin_catalog_entries(plugin_catalog_entries.clone(), cx);
                     if let Some(store) = plugin_installation_store.clone() {
                         view.set_plugin_installation_store(store, cx);
                     }
@@ -341,6 +372,12 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
                     view.set_plugin_catalog_source_url(
                         plugin_catalog_source_url.clone(),
                         window,
+                        cx,
+                    );
+                    view.set_plugin_catalog_document(
+                        plugin_catalog_document.clone(),
+                        plugin_catalog_source_url.clone(),
+                        plugin_catalog_error.clone(),
                         cx,
                     );
                     view.set_plugin_downloaded_packages(plugin_downloaded_packages.clone(), cx);

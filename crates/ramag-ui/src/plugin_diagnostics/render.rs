@@ -18,6 +18,9 @@ impl Render for PluginDiagnosticsView {
             .filter(|diagnostic| diagnostic.state == PluginState::Ready)
             .count();
 
+        let catalog_actions_allowed = self.catalog_actions_allowed(cx);
+        let catalog_trust_message = self.catalog_trust_message(cx);
+
         v_flex()
             .id("plugin-diagnostics")
             .debug_selector(|| "plugin-diagnostics".into())
@@ -46,7 +49,11 @@ impl Render for PluginDiagnosticsView {
             .when_some(self.catalog_source_url.as_ref(), |content, source_input| {
                 content.child(render_catalog_source_controls(
                     source_input,
-                    self.catalog_fetcher.is_some() && self.catalog_store.is_some(),
+                    self.catalog_fetcher.is_some()
+                        && self.catalog_store.is_some()
+                        && !self.installing_archive
+                        && self.downloading_package.is_none()
+                        && self.installing_package.is_none(),
                     self.catalog_refreshing,
                     self.catalog_refresh_error.as_deref(),
                     cx,
@@ -55,10 +62,14 @@ impl Render for PluginDiagnosticsView {
             .child(render_package_catalog(
                 &self.catalog_entries,
                 &self.installations,
-                self.downloading_package.as_deref(),
-                self.installing_package.as_deref(),
-                &self.downloaded_packages,
-                self.download_error.as_deref(),
+                CatalogRenderState {
+                    downloading_package: self.downloading_package.as_deref(),
+                    installing_package: self.installing_package.as_deref(),
+                    downloaded_packages: &self.downloaded_packages,
+                    download_error: self.download_error.as_deref(),
+                    actions_allowed: catalog_actions_allowed,
+                    trust_message: catalog_trust_message,
+                },
                 cx,
             ))
             .child(render_catalog(&catalog, cx))
