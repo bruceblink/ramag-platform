@@ -65,12 +65,7 @@ pub(super) fn render_feedback(
             "请先连接 MongoDB。".into(),
         )
     } else if let Some(error) = diagnostic_message(panel, filter) {
-        (
-            "mongo-tree-error",
-            PulseStatus::Failed,
-            "加载失败",
-            error,
-        )
+        ("mongo-tree-error", PulseStatus::Failed, "加载失败", error)
     } else if keep_rows {
         // Loading/search progress remains visible in the footer and per-database rows.
         return None;
