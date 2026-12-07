@@ -1,3 +1,4 @@
+mod feedback;
 mod load;
 mod ops;
 mod render;
@@ -36,6 +37,8 @@ pub struct CollectionTreePanel {
     connection: Option<ConnectionConfig>,
     databases: Vec<MongoDatabase>,
     loading: bool,
+    /// 当前连接已取得过成功的数据库列表；空列表也算成功。
+    has_loaded_databases: bool,
     error: Option<String>,
     expanded: HashMap<String, ExpandedState>,
     expanded_bytes: usize,
@@ -158,6 +161,7 @@ impl CollectionTreePanel {
             connection: None,
             databases: Vec::new(),
             loading: false,
+            has_loaded_databases: false,
             error: None,
             expanded: HashMap::new(),
             expanded_bytes: 0,
@@ -212,6 +216,7 @@ impl CollectionTreePanel {
             .filter(|s| !s.is_empty());
         self.connection = conn;
         self.databases.clear();
+        self.has_loaded_databases = false;
         self.expanded.clear();
         self.expanded_bytes = 0;
         self.open_databases.clear();
@@ -287,6 +292,7 @@ impl CollectionTreePanel {
                         // 显示连接配置中的空库。
                         insert_configured_database(&mut dbs, conf.database.clone());
                         this.databases = dbs;
+                        this.has_loaded_databases = true;
                         if this.auto_activate_pending {
                             this.auto_activate_pending = false;
                             if let Some(default_db) =

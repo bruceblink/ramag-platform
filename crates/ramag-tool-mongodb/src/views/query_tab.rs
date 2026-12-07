@@ -412,4 +412,4 @@ impl Render for MongoQueryTab {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
