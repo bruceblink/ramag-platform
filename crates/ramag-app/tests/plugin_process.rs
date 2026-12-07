@@ -132,7 +132,10 @@ mod windows_tree {
             .map(|pid| pid.parse().unwrap())
             .collect();
         assert_eq!(pids.len(), 3, "expected entry, child and grandchild");
-        assert!(pids.iter().all(|&pid| pid != 0 && pid != std::process::id()));
+        assert!(
+            pids.iter()
+                .all(|&pid| pid != 0 && pid != std::process::id())
+        );
         assert!(pids[0] != pids[1] && pids[0] != pids[2] && pids[1] != pids[2]);
         let processes = pids.into_iter().map(LiveProcess::open).collect();
         (package, host, processes)
