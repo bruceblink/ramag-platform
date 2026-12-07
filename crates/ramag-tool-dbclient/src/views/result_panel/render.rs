@@ -6,9 +6,10 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     ClickEvent, ClipboardItem, Context, Focusable as _, IntoElement, ParentElement, Render,
-    SharedString, Styled, Window, div, prelude::*,
+    Role, SharedString, Styled, Window, div, prelude::*,
 };
 use ramag_ui::platform::primary_shortcut;
+use ramag_ui::pulse_ui::{PulseStatus, pulse_status_notice_with_label};
 
 use super::{ResultPanel, ResultPanelEvent, ResultState};
 use crate::actions::{
@@ -68,12 +69,15 @@ impl Render for ResultPanel {
                     .debug_selector(|| "sql-result-error".into())
                     .size_full()
                     .min_w_0()
+                    .min_h_0()
                     .p_4()
                     .gap_2()
                     .child(
                         h_flex()
+                            .debug_selector(|| "sql-result-error-actions".into())
                             .w_full()
                             .min_w_0()
+                            .flex_none()
                             .flex_wrap()
                             .items_center()
                             .gap_2()
@@ -100,10 +104,11 @@ impl Render for ResultPanel {
                             )
                             .child(
                                 ramag_ui::clickable_button("copy-error")
+                                    .debug_selector(|| "sql-result-copy-error".into())
                                     .ghost()
                                     .small()
                                     .icon(IconName::Copy)
-                                    .tooltip("复制")
+                                    .tooltip("复制完整错误信息")
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         cx.write_to_clipboard(ClipboardItem::new_string(
                                             msg_for_copy.clone(),
@@ -115,13 +120,28 @@ impl Render for ResultPanel {
                             ),
                     )
                     .child(
-                        div()
+                        v_flex()
+                            .id("sql-result-error-scroll")
+                            .debug_selector(|| "sql-result-error-scroll".into())
                             .w_full()
+                            .flex_1()
                             .min_w_0()
-                            .whitespace_normal()
-                            .text_xs()
-                            .text_color(fg)
-                            .child(msg),
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .child(
+                                pulse_status_notice_with_label(
+                                    PulseStatus::Failed,
+                                    "失败",
+                                    msg.clone(),
+                                    cx,
+                                )
+                                .id("sql-result-error-notice")
+                                .debug_selector(|| "sql-result-error-notice".into())
+                                .role(Role::Alert)
+                                .aria_label(msg)
+                                .flex_none()
+                                .whitespace_normal(),
+                            ),
                     )
                     .into_any_element()
             }
