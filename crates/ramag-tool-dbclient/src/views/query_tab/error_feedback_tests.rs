@@ -88,3 +88,74 @@ fn long_sql_error_scrolls_without_moving_retry_or_copy(cx: &mut TestAppContext) 
         assert!(cx.debug_bounds("sql-result-error").is_none());
     }
 }
+
+#[gpui_kit::test]
+fn sql_result_status_transitions_preserve_editor_and_hide_previous_notices(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let service = Arc::new(ConnectionService::new(
+        HashMap::new(),
+        Arc::new(NoopStorage),
+    ));
+    let (tab, cx) = cx.add_window_view(|window, cx| {
+        QueryTab::new(
+            service,
+            "SQL result states",
+            None,
+            SchemaCache::new_shared(),
+            ramag_ui::ResultMemoryBudget::default(),
+            window,
+            cx,
+        )
+    });
+    tab.update_in(cx, |tab, window, cx| {
+        tab.editor.update(cx, |editor, cx| {
+            editor.set_value("SELECT 1".to_string(), window, cx);
+        });
+    });
+    let selectors = [
+        "sql-result-empty",
+        "sql-result-running",
+        "sql-result-released",
+    ];
+    let reason = "旧结果已按 LRU 释放，以保持全部标签结果不超过 512 MiB；查询文本仍保留";
+    for (mode, width, height) in [
+        (ramag_ui::Mode::Light, 1024.0, 768.0),
+        (ramag_ui::Mode::Dark, 1440.0, 900.0),
+    ] {
+        cx.update(|_, app| ramag_ui::apply_theme(mode, app));
+        cx.simulate_resize(size(px(width), px(height)));
+        for (state, expected) in [
+            (ResultState::Empty, selectors[0]),
+            (ResultState::Running, selectors[1]),
+            (ResultState::Released(reason.into()), selectors[2]),
+            (ResultState::Empty, selectors[0]),
+        ] {
+            tab.update(cx, |tab, cx| {
+                tab.result.update(cx, |panel, cx| {
+                    panel.set_state(state, cx);
+                });
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let viewport = cx.debug_bounds("sql-result-state-viewport").unwrap();
+            let notice = cx.debug_bounds(expected).unwrap();
+            assert!(notice.origin.x >= viewport.origin.x);
+            assert!(notice.right() <= viewport.right());
+            assert!(notice.bottom() <= viewport.bottom());
+            for absent in selectors.into_iter().filter(|&id| id != expected) {
+                assert!(cx.debug_bounds(absent).is_none());
+            }
+            assert!(cx.debug_bounds("sql-result-error").is_none());
+            assert!(cx.debug_bounds("sql-result-retry").is_none());
+            tab.read_with(cx, |tab, cx| {
+                assert_eq!(tab.editor.read(cx).value().to_string(), "SELECT 1");
+                if expected == selectors[2] {
+                    assert!(matches!(
+                        tab.result.read(cx).state(),
+                        ResultState::Released(message) if message == reason
+                    ));
+                }
+            });
+        }
+    }
+}

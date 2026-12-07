@@ -4,6 +4,8 @@ use gpui_kit::component::v_flex;
 use gpui_kit::{AnyElement, ParentElement, Styled, div, prelude::*};
 
 use super::super::result_panel::RowSearchBlocker;
+use crate::views::result_feedback::render_result_notice;
+use ramag_ui::pulse_ui::PulseStatus;
 
 pub(super) fn render_affected_result(
     affected: u64,
@@ -33,26 +35,82 @@ pub(super) fn render_affected_result(
 
 pub(super) fn render_row_search_blocker(
     blocker: RowSearchBlocker,
-    muted_fg: gpui_kit::Hsla,
-    danger: gpui_kit::Hsla,
+    cx: &gpui_kit::App,
 ) -> AnyElement {
-    let (message, color) = match blocker {
-        RowSearchBlocker::Converting => ("正在通过外部程序转换 ID…".to_string(), muted_fg),
-        RowSearchBlocker::Error(error) => (format!("ID 转换失败：{error}"), danger),
-    };
-    v_flex()
-        .size_full()
-        .items_center()
-        .justify_center()
-        .gap_2()
-        .px_4()
-        .text_xs()
-        .text_color(color)
-        .child(message)
-        .child(
-            div()
-                .text_color(muted_fg)
-                .child("请修改搜索词，或检查设置中的转换方式。"),
-        )
-        .into_any_element()
+    match blocker {
+        RowSearchBlocker::Converting => render_result_notice(
+            "sql-result-id-converting",
+            PulseStatus::Warming,
+            "转换中",
+            "正在转换 ID，完成后显示匹配结果。".into(),
+            cx,
+        ),
+        RowSearchBlocker::Error(error) => render_result_notice(
+            "sql-result-id-error",
+            PulseStatus::Failed,
+            "ID 转换失败",
+            format!("{error}\n请修改搜索词，或检查设置中的转换方式。"),
+            cx,
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+    use gpui_kit::{Context, Render, TestAppContext, Window, px, size};
+
+    struct BlockerPreview {
+        blocker: RowSearchBlocker,
+    }
+
+    impl Render for BlockerPreview {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            render_row_search_blocker(self.blocker.clone(), cx)
+        }
+    }
+
+    #[gpui_kit::test]
+    fn row_search_feedback_distinguishes_waiting_failure_and_recovery(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::component::init);
+        let (preview, cx) = cx.add_window_view(|_, _| BlockerPreview {
+            blocker: RowSearchBlocker::Converting,
+        });
+        for mode in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+            cx.update(|_, app| ramag_ui::apply_theme(mode, app));
+            cx.simulate_resize(size(px(1024.0), px(768.0)));
+            for (blocker, expected, absent) in [
+                (
+                    RowSearchBlocker::Converting,
+                    "sql-result-id-converting",
+                    "sql-result-id-error",
+                ),
+                (
+                    RowSearchBlocker::Error("测试转换失败".into()),
+                    "sql-result-id-error",
+                    "sql-result-id-converting",
+                ),
+                (
+                    RowSearchBlocker::Converting,
+                    "sql-result-id-converting",
+                    "sql-result-id-error",
+                ),
+            ] {
+                preview.update(cx, |preview, cx| {
+                    preview.blocker = blocker;
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                let viewport = cx
+                    .debug_bounds("sql-result-state-viewport")
+                    .expect("result status viewport");
+                let notice = cx.debug_bounds(expected).expect("current state notice");
+                assert!(notice.right() <= viewport.right());
+                assert!(notice.bottom() <= viewport.bottom());
+                assert!(cx.debug_bounds(absent).is_none());
+            }
+        }
+    }
 }
