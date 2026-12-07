@@ -1,7 +1,7 @@
 # Ramag Platform 主线开发计划
 
 > 状态：唯一现行开发计划
-> 更新日期：2026-11-28
+> 更新日期：2026-12-07
 > 代码核对基线：2026-11-07 审查使用提交 `b41cf9eb`；本轮开发以同步后的 `543fe13d` 为起点，历史记录不能替代本轮验收
 > 当前主线代码基线：以 `main` 当前提交为准，workspace 版本为 `0.10.0`
 > 后续开发基线：当前 `main` 分支（`v0.9.2` 发布包从标签提交 `37ae32b5` 构建）
@@ -163,7 +163,7 @@ host 为 `x86_64-pc-windows-msvc`，得到以下本地结果。Cargo 使用离�
 
 | 顺序 | 任务 | 状态与依赖 |
 |---|---|---|
-| 8 | `RAMAG-PLUGIN-PROCESS-JOB-001` Windows 进程树清理验收 | 代码已实现；在本机 MSVC 构建中运行真实入口与子孙进程测试，不能以 macOS 跨目标检查替代 |
+| 8 | `RAMAG-PLUGIN-PROCESS-JOB-001` Windows 进程树清理验收 | 代码已实现；补充 Windows 真实入口、子进程与孙进程回归测试，等待 MSVC 原生 CI 结果；不能以 macOS 跨目标检查替代 |
 | 9 | `RAMAG-UI-PLUGIN-CATALOG-TRUST-001` 签名目录设置页接入 | 待实施；组合根、启动恢复和刷新传递来源信任状态，未验证目录不能触发下载或安装；先在本计划补齐范围与验收细节 |
 | 10 | `RAMAG-UI-CONSISTENCY-001` 全工具布局与视觉统一 | 进行中；已按最新交互原型迁移共享外壳、主题、首页和 API 代表页，继续完成各工具和原生窗口验收，范围见第 4.48 节 |
 | 条件等待 | `RAMAG-UI-001AC-2` 发布构建性能验收 | 保留现有 Windows `input/draw/present p95` 和空闲证据；点击到可见反馈仍需显示合成器时间或高帧率同步录像。动画保持重排 `180ms`、加载 `160ms` |
@@ -1779,6 +1779,14 @@ Rust 编译、UI 操作和 Docker 集成测试不适用。回滚范围只包括 
 `cargo clippy --locked -p ramag-app --all-targets -- -D warnings`、
 `cargo check --locked -p ramag-app --target x86_64-pc-windows-msvc --lib` 和 `git diff --check`。
 2026-11-13 已完成代码实现和跨目标静态检查；Windows 真实 Job Object 子孙进程验收仍需 Windows 运行环境，签名、沙箱和资源配额仍未实现。
+
+2026-12-07 补充真实 Windows 进程树回归入口。既有集成测试只核验入口握手、调用与关闭，
+不能证明子进程和孙进程已经退出。测试辅助进程在握手之后创建两级后代，后代不继承宿主协议管道，
+并在失败时具有有界自然退出时间。测试在清理前取得三个仍存活进程的内核句柄，分别核验正常关闭、
+调用超时、关闭超时及宿主对象释放后全部句柄进入终止状态；不主动终止后代以伪造通过。
+沿用 Desktop CI 的 Windows MSVC job 中 `cargo test --locked -p ramag-app --test plugin_process -- --test-threads=1`。
+该测试尚未运行，本项保持未验收。入口启动至 Job 接管的竞态、握手失败前创建后代及真实用户窗口
+均不在本次测试覆盖范围。不修改生产进程宿主、插件协议、依赖或用户数据。
 
 ### 4.45 已签名插件目录核心校验
 
