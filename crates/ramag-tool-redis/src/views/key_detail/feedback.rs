@@ -41,19 +41,16 @@ pub(super) fn render_failure(
         .min_h_0()
         .gap_2()
         .child(
-            v_flex()
-                .flex_none()
-                .items_start()
-                .child(
-                    ramag_ui::clickable_button("redis-key-load-retry")
-                        .debug_selector(|| "redis-key-load-retry".into())
-                        .outline()
-                        .small()
-                        .label("重试")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.load_key(key.clone(), cx);
-                        })),
-                ),
+            v_flex().flex_none().items_start().child(
+                ramag_ui::clickable_button("redis-key-load-retry")
+                    .debug_selector(|| "redis-key-load-retry".into())
+                    .outline()
+                    .small()
+                    .label("重试")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.load_key(key.clone(), cx);
+                    })),
+            ),
         )
         .child(
             v_flex()
