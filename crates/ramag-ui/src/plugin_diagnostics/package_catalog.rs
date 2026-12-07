@@ -347,9 +347,12 @@ pub(super) fn render_package_catalog(
                 })
                 .child(trust_message),
         )
-        .child(div().text_xs().text_color(theme.muted_foreground).child(
-            "仅已验证目录可下载或安装；使用独立缓存与状态校验，不会自动执行。",
-        ))
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child("仅已验证目录可下载或安装；使用独立缓存与状态校验，不会自动执行。"),
+        )
         .child(body)
 }
 

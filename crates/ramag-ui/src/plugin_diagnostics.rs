@@ -455,11 +455,11 @@ mod static_catalog;
 
 use diagnostics::{render_available_entries, render_diagnostics, render_empty_state};
 use installations::{InstallationRenderState, render_installations};
-use package_catalog::{package_download_destination, package_download_key};
 use package_catalog::{
     CatalogRenderState, render_catalog_source_controls, render_package_catalog,
     restore_catalog_cache,
 };
+use package_catalog::{package_download_destination, package_download_key};
 use static_catalog::{render_catalog, render_summary};
 
 #[cfg(test)]

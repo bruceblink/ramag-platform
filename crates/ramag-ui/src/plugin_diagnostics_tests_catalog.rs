@@ -32,8 +32,8 @@ fn signed_catalog_fixture() -> (
     let key = PluginPackageCatalogTrustedKey::new(
         "test-key",
         [
-            234, 74, 108, 99, 226, 156, 82, 10, 190, 245, 80, 123, 19, 46, 197, 249,
-            149, 71, 118, 174, 190, 190, 123, 146, 66, 30, 234, 105, 20, 70, 210, 44,
+            234, 74, 108, 99, 226, 156, 82, 10, 190, 245, 80, 123, 19, 46, 197, 249, 149, 71, 118,
+            174, 190, 190, 123, 146, 66, 30, 234, 105, 20, 70, 210, 44,
         ],
         "https://plugins.example.test/",
     )
@@ -57,7 +57,6 @@ fn set_verified_catalog(
     assert!(view.catalog_actions_allowed(cx));
     entry
 }
-
 
 #[gpui_kit::test]
 fn catalog_source_controls_stay_inside_supported_widths(cx: &mut TestAppContext) {
@@ -423,12 +422,7 @@ fn unsigned_catalog_cannot_restore_cache_or_execute_actions(cx: &mut TestAppCont
             )
             .unwrap();
             view.set_catalog_source_url(Some(VERIFIED_SOURCE.into()), window, view_cx);
-            view.set_catalog_document(
-                Some(document),
-                Some(VERIFIED_SOURCE.into()),
-                None,
-                view_cx,
-            );
+            view.set_catalog_document(Some(document), Some(VERIFIED_SOURCE.into()), None, view_cx);
             view.set_downloaded_packages(
                 vec![PluginPackageCachedArchive {
                     plugin_id: entry.id.clone(),
@@ -504,7 +498,10 @@ fn signed_catalog_is_revalidated_on_reopen_and_rejects_a_different_source() {
     let _ = fs::remove_dir_all(&root);
     let store = ramag_app::PluginPackageCatalogStore::new(&root).unwrap();
     store.save_document(&document).unwrap();
-    let restored = store.load_document(VERIFIED_SOURCE, &policy).unwrap().unwrap();
+    let restored = store
+        .load_document(VERIFIED_SOURCE, &policy)
+        .unwrap()
+        .unwrap();
     assert_eq!(restored.entries(), document.entries());
     assert!(restored.trust().is_verified());
     assert!(
