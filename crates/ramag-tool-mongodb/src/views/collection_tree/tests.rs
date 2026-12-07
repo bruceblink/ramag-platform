@@ -107,7 +107,9 @@ fn collection_tree_feedback_distinguishes_empty_and_partial_search(
                         empty: false,
                     });
                     if selector == "mongo-tree-no-match" {
-                        panel.expanded.insert("app".into(), ExpandedState::default());
+                        panel
+                            .expanded
+                            .insert("app".into(), ExpandedState::default());
                     }
                 }
                 panel.invalidate_tree_rows();
@@ -203,9 +205,12 @@ fn collection_tree_errors_scroll_without_hiding_retained_rows(cx: &mut gpui_kit:
                 Some(error.as_str())
             );
             assert_eq!(panel.databases.len(), 1);
-            assert!(panel.selected.as_ref().is_some_and(|(db, collection)| {
-                db == "app" && collection == "users"
-            }));
+            assert!(
+                panel
+                    .selected
+                    .as_ref()
+                    .is_some_and(|(db, collection)| { db == "app" && collection == "users" })
+            );
         });
         panel.update(cx, |panel, cx| {
             panel.error = None;
