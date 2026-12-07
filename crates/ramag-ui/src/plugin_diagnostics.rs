@@ -6,8 +6,10 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::{Context, Window, prelude::*};
 use ramag_app::{
     PluginInstallation, PluginInstallationState, PluginInstallationStore, PluginPackageCache,
-    PluginPackageCachedArchive, PluginPackageCatalogEntry, PluginPackageCatalogFetcher,
-    PluginPackageCatalogStore, PluginPackageDownloader, PluginPackageInstaller, StaticPluginHost,
+    PluginPackageCachedArchive, PluginPackageCatalogDocument, PluginPackageCatalogEntry,
+    PluginPackageCatalogFetcher, PluginPackageCatalogStore, PluginPackageCatalogTrust,
+    PluginPackageCatalogTrustPolicy, PluginPackageDownloader, PluginPackageInstaller,
+    StaticPluginHost,
 };
 use ramag_domain::PluginId;
 
@@ -16,6 +18,8 @@ pub(crate) struct PluginDiagnosticsView {
     host: Arc<StaticPluginHost>,
     installations: Vec<PluginInstallation>,
     catalog_entries: Vec<PluginPackageCatalogEntry>,
+    catalog_trust: Option<PluginPackageCatalogTrust>,
+    catalog_document_source: Option<String>,
     installation_store: Option<Arc<PluginInstallationStore>>,
     package_installer: Option<Arc<PluginPackageInstaller>>,
     package_downloader: Option<Arc<PluginPackageDownloader>>,
@@ -45,6 +49,8 @@ impl PluginDiagnosticsView {
             host,
             installations,
             catalog_entries: Vec::new(),
+            catalog_trust: None,
+            catalog_document_source: None,
             installation_store: None,
             package_installer: None,
             package_downloader: None,
@@ -63,23 +69,6 @@ impl PluginDiagnosticsView {
             installation_error: None,
             download_error: None,
         }
-    }
-
-    /// 初始化或替换目录源输入；仅更新控件，不发起网络请求。
-    pub(crate) fn set_catalog_source_url(
-        &mut self,
-        source_url: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.catalog_source_url = Some(cx.new(|cx| {
-            InputState::new(window, cx)
-                .validate(|value, _| value.len() <= ramag_app::MAX_PLUGIN_CATALOG_URL_BYTES)
-                .placeholder("https://example.com/ramag/catalog.json")
-                .default_value(source_url.unwrap_or_default())
-        }));
-        self.catalog_refresh_error = None;
-        cx.notify();
     }
 
     /// 注入安装状态存储；设置页按钮通过该存储原子更新启用状态。
@@ -114,21 +103,6 @@ impl PluginDiagnosticsView {
         cx.notify();
     }
 
-    /// 更新已校验的本地目录候选；仅改变展示，不触发下载或安装。
-    pub(crate) fn set_catalog_entries(
-        &mut self,
-        entries: Vec<PluginPackageCatalogEntry>,
-        cx: &mut Context<Self>,
-    ) {
-        self.catalog_entries = entries;
-        self.downloading_package = None;
-        self.installing_package = None;
-        self.downloaded_packages.clear();
-        self.download_error = None;
-        self.catalog_refresh_error = None;
-        cx.notify();
-    }
-
     /// 注入包下载器；下载任务只写入独立缓存目录，不调用安装器。
     pub(crate) fn set_package_downloader(
         &mut self,
@@ -147,112 +121,6 @@ impl PluginDiagnosticsView {
     ) {
         self.package_cache = Some(PluginPackageCache::new(package_download_root.clone()));
         self.package_download_root = Some(package_download_root);
-        cx.notify();
-    }
-
-    /// 注入受限远程目录获取器；设置页不会在注入时发起请求。
-    pub(crate) fn set_catalog_fetcher(
-        &mut self,
-        catalog_fetcher: Arc<PluginPackageCatalogFetcher>,
-        cx: &mut Context<Self>,
-    ) {
-        self.catalog_fetcher = Some(catalog_fetcher);
-        cx.notify();
-    }
-
-    /// 注入目录本地存储；保存失败时获取器保留旧清单文件。
-    pub(crate) fn set_catalog_store(
-        &mut self,
-        catalog_store: Arc<PluginPackageCatalogStore>,
-        cx: &mut Context<Self>,
-    ) {
-        self.catalog_store = Some(catalog_store);
-        cx.notify();
-    }
-
-    /// 按用户输入手动获取目录；成功后才保存 URL 偏好并刷新候选。
-    fn refresh_catalog(&mut self, cx: &mut Context<Self>) {
-        if self.catalog_refreshing {
-            return;
-        }
-        let Some(source_input) = self.catalog_source_url.as_ref() else {
-            self.catalog_refresh_error = Some("目录源输入尚未初始化".into());
-            cx.notify();
-            return;
-        };
-        let source_url = source_input.read(cx).value().trim().to_owned();
-        if source_url.is_empty() {
-            self.catalog_refresh_error = Some("请输入 HTTPS 目录源地址".into());
-            cx.notify();
-            return;
-        }
-        let Some(fetcher) = self.catalog_fetcher.clone() else {
-            self.catalog_refresh_error = Some("远程目录获取器尚未初始化".into());
-            cx.notify();
-            return;
-        };
-        let Some(store) = self.catalog_store.clone() else {
-            self.catalog_refresh_error = Some("远程目录存储尚未初始化".into());
-            cx.notify();
-            return;
-        };
-        let cache = self.package_cache.clone();
-        self.catalog_refreshing = true;
-        self.catalog_refresh_error = None;
-        cx.notify();
-        let task = cx.background_executor().spawn({
-            let source_url = source_url.clone();
-            async move {
-                let catalog = fetcher.fetch_and_store_on_managed_runtime(&source_url, &store)?;
-                let downloaded_packages = match restore_catalog_cache(cache, &catalog.entries) {
-                    Ok(packages) => packages,
-                    Err(error) => {
-                        tracing::warn!(
-                            operation = "plugin_package_cache_restore",
-                            error = %error,
-                            "目录刷新后的插件包缓存恢复失败"
-                        );
-                        Vec::new()
-                    }
-                };
-                Ok::<_, ramag_app::PluginPackageCatalogFetchError>((catalog, downloaded_packages))
-            }
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |view, cx| {
-                view.catalog_refreshing = false;
-                match result {
-                    Ok((catalog, downloaded_packages)) => {
-                        view.set_catalog_entries(catalog.entries, cx);
-                        view.set_downloaded_packages(downloaded_packages, cx);
-                        view.catalog_refresh_error = None;
-                        crate::preferences::persist_preference_latest(
-                            crate::PLUGIN_CATALOG_SOURCE_URL_PREF_KEY,
-                            source_url,
-                            cx,
-                        );
-                    }
-                    Err(error) => {
-                        view.catalog_refresh_error = Some(error.to_string());
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// 注入启动时已经核验的缓存归档，恢复目录候选的“已下载”状态。
-    pub(crate) fn set_downloaded_packages(
-        &mut self,
-        packages: Vec<PluginPackageCachedArchive>,
-        cx: &mut Context<Self>,
-    ) {
-        self.downloaded_packages = packages
-            .into_iter()
-            .map(|package| (package.key(), package.path))
-            .collect();
         cx.notify();
     }
 
@@ -403,6 +271,9 @@ impl PluginDiagnosticsView {
 
     /// 下载一个已校验目录候选到应用缓存；下载完成后只显示缓存文件，不自动安装。
     fn download_package(&mut self, entry: PluginPackageCatalogEntry, cx: &mut Context<Self>) {
+        if !self.authorize_catalog_entry(&entry, cx) {
+            return;
+        }
         let key = package_download_key(&entry);
         if self.installing_archive
             || self.downloading_package.is_some()
@@ -478,6 +349,9 @@ impl PluginDiagnosticsView {
         entry: PluginPackageCatalogEntry,
         cx: &mut Context<Self>,
     ) {
+        if !self.authorize_catalog_entry(&entry, cx) {
+            return;
+        }
         let key = package_download_key(&entry);
         if self.installing_archive
             || self.downloading_package.is_some()
@@ -566,6 +440,8 @@ impl PluginDiagnosticsView {
     }
 }
 
+#[path = "plugin_diagnostics/catalog_state.rs"]
+mod catalog_state;
 #[path = "plugin_diagnostics/diagnostics.rs"]
 mod diagnostics;
 #[path = "plugin_diagnostics/installations.rs"]
@@ -581,7 +457,8 @@ use diagnostics::{render_available_entries, render_diagnostics, render_empty_sta
 use installations::{InstallationRenderState, render_installations};
 use package_catalog::{package_download_destination, package_download_key};
 use package_catalog::{
-    render_catalog_source_controls, render_package_catalog, restore_catalog_cache,
+    CatalogRenderState, render_catalog_source_controls, render_package_catalog,
+    restore_catalog_cache,
 };
 use static_catalog::{render_catalog, render_summary};
 

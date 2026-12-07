@@ -84,16 +84,30 @@ pub(super) fn render_catalog_source_controls(
         })
 }
 
-/// 展示本地目录中已校验的安装候选；候选页不发起网络请求或代码执行。
+pub(super) struct CatalogRenderState<'a> {
+    pub(super) downloading_package: Option<&'a str>,
+    pub(super) installing_package: Option<&'a str>,
+    pub(super) downloaded_packages: &'a HashMap<String, PathBuf>,
+    pub(super) download_error: Option<&'a str>,
+    pub(super) actions_allowed: bool,
+    pub(super) trust_message: String,
+}
+
+/// 展示本地目录候选；候选页不发起网络请求或代码执行。
 pub(super) fn render_package_catalog(
     entries: &[PluginPackageCatalogEntry],
     installations: &[PluginInstallation],
-    downloading_package: Option<&str>,
-    installing_package: Option<&str>,
-    downloaded_packages: &HashMap<String, PathBuf>,
-    download_error: Option<&str>,
+    state: CatalogRenderState<'_>,
     cx: &mut Context<PluginDiagnosticsView>,
 ) -> impl IntoElement {
+    let CatalogRenderState {
+        downloading_package,
+        installing_package,
+        downloaded_packages,
+        download_error,
+        actions_allowed,
+        trust_message,
+    } = state;
     let theme = cx.theme();
     let rows = entries
         .iter()
@@ -226,7 +240,12 @@ pub(super) fn render_package_catalog(
                                     .xsmall()
                                     .outline()
                                     .label(action_label)
-                                    .disabled(is_downloading || is_installing || is_installed)
+                                    .disabled(
+                                        !actions_allowed
+                                            || is_downloading
+                                            || is_installing
+                                            || is_installed,
+                                    )
                                     .on_click(cx.listener(
                                         move |view, _, _, cx| {
                                             if is_downloaded && !is_installed {
@@ -313,8 +332,23 @@ pub(super) fn render_package_catalog(
             18.0,
             cx,
         ))
+        .child(
+            div()
+                .id("plugin-package-catalog-trust")
+                .debug_selector(|| "plugin-package-catalog-trust".into())
+                .w_full()
+                .min_w_0()
+                .whitespace_normal()
+                .text_xs()
+                .text_color(if actions_allowed {
+                    theme.success
+                } else {
+                    theme.muted_foreground
+                })
+                .child(trust_message),
+        )
         .child(div().text_xs().text_color(theme.muted_foreground).child(
-            "只展示本地清单中的已校验元数据；下载和安装使用独立缓存与状态校验，不会自动执行。",
+            "仅已验证目录可下载或安装；使用独立缓存与状态校验，不会自动执行。",
         ))
         .child(body)
 }
