@@ -85,9 +85,12 @@ impl KafkaView {
                 match result {
                     Ok(subjects) => {
                         let count = subjects.len();
-                        let selection_removed = this.schema_selected_subject.as_ref().is_some_and(
-                            |selected| !subjects.iter().any(|subject| &subject.name == selected),
-                        );
+                        let selection_removed =
+                            this.schema_selected_subject
+                                .as_ref()
+                                .is_some_and(|selected| {
+                                    !subjects.iter().any(|subject| &subject.name == selected)
+                                });
                         if selection_removed {
                             this.clear_schema_version_snapshot();
                         }
@@ -133,9 +136,10 @@ impl KafkaView {
         let loading = self.loading_runtime || self.loading_schema_subjects;
         let stale = !self.schema_subjects.is_empty()
             && (loading || !self.schema_subjects_loaded || self.schema_subject_error.is_some());
-        let selection_filtered = self.schema_selected_subject.as_ref().is_some_and(|subject| {
-            !query.is_empty() && !subject.to_lowercase().contains(&query)
-        });
+        let selection_filtered = self
+            .schema_selected_subject
+            .as_ref()
+            .is_some_and(|subject| !query.is_empty() && !subject.to_lowercase().contains(&query));
         let list_height = (f32::from(window.viewport_size().height) - 480.0).clamp(120.0, 220.0);
         let summary = if !configured {
             "未配置端点".into()
@@ -390,7 +394,9 @@ impl KafkaView {
                             .border_1()
                             .border_color(theme.border)
                             .rounded(px(6.0))
-                            .when(compact, |panel| panel.w_full().h(px(list_height)).flex_none())
+                            .when(compact, |panel| {
+                                panel.w_full().h(px(list_height)).flex_none()
+                            })
                             .when(!compact, |panel| panel.w(px(300.0)).flex_none())
                             .child(
                                 v_flex()
