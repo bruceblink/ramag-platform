@@ -411,6 +411,7 @@ fn kafka_metrics_partition_browse_preserves_message_context(cx: &mut TestAppCont
         view.loading_runtime = false;
         view.section = KafkaSection::Overview;
         view.metrics_snapshot = Some(snapshot());
+        view.message_mode = crate::KafkaMessageMode::Produce;
         view.message_page = Some(KafkaMessagePage::empty());
         view.selected_message = Some(0);
         view.loading_messages = true;
@@ -427,6 +428,40 @@ fn kafka_metrics_partition_browse_preserves_message_context(cx: &mut TestAppCont
         );
         super::assert_within_width(visual_cx, "kafka-metrics-partition-browse-0", width);
     }
+    // The resource navigation cards now precede metrics. Bring the actual
+    // control into the outer scroll viewport before attempting a mouse click.
+    kafka_entity.update(visual_cx, |view, cx| {
+        view.overview_scroll.set_offset(point(px(0.0), px(0.0)));
+        cx.notify();
+    });
+    visual_cx.run_until_parked();
+    let viewport = visual_cx.debug_bounds("kafka-overview-scroll");
+    let target = visual_cx.debug_bounds("kafka-metrics-partition-browse-0");
+    assert!(
+        viewport.is_some() && target.is_some(),
+        "overview scroll viewport and partition action must exist"
+    );
+    let (Some(viewport), Some(target)) = (viewport, target) else {
+        return;
+    };
+    kafka_entity.update(visual_cx, |view, cx| {
+        let max = view.overview_scroll.max_offset();
+        let distance = f32::from(target.center().y - viewport.center().y);
+        let offset = distance.clamp(0.0, f32::from(max.y));
+        view.overview_scroll.set_offset(point(px(0.0), px(-offset)));
+        cx.notify();
+    });
+    visual_cx.run_until_parked();
+    let visible = visual_cx.debug_bounds("kafka-metrics-partition-browse-0");
+    assert!(
+        visible.is_some_and(|bounds| {
+            bounds.origin.x >= viewport.origin.x
+                && bounds.right() <= viewport.right()
+                && bounds.origin.y >= viewport.origin.y
+                && bounds.bottom() <= viewport.bottom()
+        }),
+        "partition action must be visible before clicking: {visible:?} in {viewport:?}"
+    );
     click(visual_cx, "kafka-metrics-partition-browse-0");
     visual_cx.run_until_parked();
 
@@ -442,6 +477,10 @@ fn kafka_metrics_partition_browse_preserves_message_context(cx: &mut TestAppCont
         )
     });
     assert_eq!(state.0, KafkaSection::Messages);
+    assert_eq!(
+        kafka_entity.read_with(visual_cx, |view, _| view.message_mode),
+        crate::KafkaMessageMode::Browse
+    );
     assert_eq!(state.1, "metrics.events");
     assert_eq!(state.2, "metrics.events");
     assert_eq!(state.3, "0");
