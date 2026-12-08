@@ -347,7 +347,7 @@ impl KafkaView {
         }
         self.select_topic(topic, window, cx);
         set_value(&self.partition_input, partition.to_string(), window, cx);
-        self.section = KafkaSection::Messages;
-        cx.notify();
+        self.message_mode = KafkaMessageMode::Browse;
+        self.navigate_to_section(KafkaSection::Messages, window, cx);
     }
 }

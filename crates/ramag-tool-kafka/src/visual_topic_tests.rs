@@ -233,6 +233,7 @@ fn kafka_topic_partition_browse_preserves_message_context(cx: &mut TestAppContex
         view.section = KafkaSection::Topics;
         view.loading_clusters = false;
         view.loading_runtime = false;
+        view.message_mode = crate::KafkaMessageMode::Live;
         view.message_page = Some(KafkaMessagePage::empty());
         view.selected_message = Some(0);
         cx.notify();
@@ -255,6 +256,10 @@ fn kafka_topic_partition_browse_preserves_message_context(cx: &mut TestAppContex
         )
     });
     assert_eq!(state.0, KafkaSection::Messages);
+    assert_eq!(
+        kafka_entity.read_with(visual_cx, |view, _| view.message_mode),
+        crate::KafkaMessageMode::Browse
+    );
     assert_eq!(state.1, "events");
     assert_eq!(state.2, "events");
     assert_eq!(state.3, "2");
