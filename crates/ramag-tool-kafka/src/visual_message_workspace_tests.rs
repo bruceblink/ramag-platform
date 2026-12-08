@@ -1,0 +1,155 @@
+//! Verify the new message workspace navigation, retained data and bounded feedback.
+#![allow(clippy::expect_used)]
+
+use super::*;
+use crate::KafkaMessageMode;
+use gpui_kit::{ScrollDelta, ScrollEvent, TouchPhase};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+struct WorkspaceHost {
+    view: gpui_kit::Entity<KafkaView>,
+}
+
+impl Render for WorkspaceHost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        gpui_kit::div().size_full().child(self.view.clone())
+    }
+}
+
+#[gpui_kit::test]
+fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let cluster = KafkaClusterConfig::new("Kafka workspace", vec!["127.0.0.1:19092".into()]);
+    let service = Arc::new(KafkaService::new(
+        Arc::new(FakeKafkaDriver),
+        Arc::new(FakeStorage {
+            cluster: cluster.clone(),
+        }),
+    ));
+    let mut entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| KafkaView::new(service, window, cx));
+        entity = Some(view.clone());
+        let host = cx.new(|_| WorkspaceHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    let view = entity.expect("Kafka workspace");
+    cx.run_until_parked();
+    cx.update(|window, app| {
+        view.update(app, |view, cx| {
+            view.clusters = vec![cluster.clone()];
+            view.selected_cluster_id = Some(cluster.id.clone());
+            view.section = KafkaSection::Messages;
+            view.loading_clusters = false;
+            view.loading_runtime = false;
+            view.message_mode = KafkaMessageMode::Browse;
+            view.message_page = None;
+            view.notice = None;
+            view.topic_input
+                .update(cx, |input, cx| input.set_value("events", window, cx));
+            view.partition_input
+                .update(cx, |input, cx| input.set_value("0", window, cx));
+            view.produce_value_input
+                .update(cx, |input, cx| input.set_value("draft", window, cx));
+            cx.notify();
+        });
+    });
+    for mode in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        cx.update(|_, app| ramag_ui::apply_theme(mode, app));
+        cx.simulate_resize(size(px(1440.0), px(900.0)));
+        view.update(cx, |view, cx| {
+            view.message_mode = KafkaMessageMode::Browse;
+            view.message_page = None;
+            view.notice = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-history-not-read").is_some());
+        assert!(cx.debug_bounds("kafka-message-producer").is_none());
+        assert!(cx.debug_bounds("kafka-message-tail-controls").is_none());
+
+        view.update(cx, |view, cx| {
+            view.message_page = Some(KafkaMessagePage::empty());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-history-empty").is_some());
+        assert!(cx.debug_bounds("kafka-history-not-read").is_none());
+
+        click(cx, "kafka-message-mode-live");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-live-topic-field").is_some());
+        assert!(cx.debug_bounds("kafka-live-partition-field").is_some());
+        assert!(cx.debug_bounds("kafka-live-idle").is_some());
+        assert!(cx.debug_bounds("kafka-message-query-row").is_none());
+
+        let cancelled = Arc::new(AtomicBool::new(false));
+        view.update(cx, |view, cx| {
+            view.message_tail_running = true;
+            view.message_tail_connected = false;
+            view.message_tail_paused = false;
+            view.message_tail_cancelled = Some(cancelled.clone());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-live-reconnecting").is_some());
+        view.update(cx, |view, cx| {
+            view.message_tail_connected = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-live-waiting").is_some());
+
+        click(cx, "kafka-message-mode-produce");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-message-producer").is_some());
+        assert!(cx.debug_bounds("kafka-mode-stop-tail").is_some());
+        assert!(cx.debug_bounds("kafka-message-tail").is_none());
+        view.read_with(cx, |view, cx| {
+            assert!(view.message_tail_running);
+            assert!(view.message_page.is_some());
+            assert_eq!(view.topic_input.read(cx).value(), "events");
+            assert_eq!(view.produce_value_input.read(cx).value(), "draft");
+        });
+        assert!(!cancelled.load(Ordering::Acquire));
+        click(cx, "kafka-mode-stop-tail");
+        cx.run_until_parked();
+        assert!(cancelled.load(Ordering::Acquire));
+        assert!(!view.read_with(cx, |view, _| view.message_tail_running));
+
+        click(cx, "kafka-message-mode-browse");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-history-empty").is_some());
+        assert!(cx.debug_bounds("kafka-message-producer").is_none());
+    }
+
+    let error = "模拟 Kafka 读取失败，请检查连接。\n".repeat(180);
+    view.update(cx, |view, cx| {
+        view.notice = Some((error.clone(), true));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let viewport = cx
+        .debug_bounds("kafka-notice-scroll")
+        .expect("notice viewport");
+    let notice = cx.debug_bounds("kafka-notice").expect("complete notice");
+    let modes = cx.debug_bounds("kafka-message-mode-bar").expect("mode bar");
+    assert!(viewport.size.height > px(0.0));
+    assert!(viewport.size.height <= px(112.0));
+    assert!(notice.size.height > viewport.size.height);
+    cx.simulate_mouse_move(viewport.center(), None, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_event(ScrollEvent {
+        position: viewport.center(),
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-240.0))),
+        touch_phase: TouchPhase::Moved,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let scrolled = cx.debug_bounds("kafka-notice").expect("scrolled notice");
+    assert!(scrolled.origin.y < notice.origin.y);
+    assert_eq!(cx.debug_bounds("kafka-message-mode-bar"), Some(modes));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.notice.as_ref(), Some(&(error, true)));
+    });
+}

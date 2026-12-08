@@ -561,6 +561,8 @@ mod visual_ksqldb_tests;
 mod visual_loading_tests;
 #[path = "visual_message_tests.rs"]
 mod visual_message_tests;
+#[path = "visual_message_workspace_tests.rs"]
+mod visual_message_workspace_tests;
 #[path = "visual_metrics_tests.rs"]
 mod visual_metrics_tests;
 #[path = "visual_overview_tests.rs"]

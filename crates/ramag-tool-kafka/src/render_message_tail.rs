@@ -1,4 +1,5 @@
 use super::*;
+use ramag_ui::pulse_ui::{PulseStatus, pulse_status_badge_with_label};
 
 impl KafkaView {
     /// 渲染持续消费的启动参数、运行状态和显式生命周期按钮；历史扫描控件保持独立。
@@ -8,7 +9,7 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let compact = f32::from(window.viewport_size().width) < 900.0;
+        let compact = kafka_main_content_width(window) < 900.0;
         let start_modes = KafkaTailStartMode::ALL.into_iter().fold(
             h_flex()
                 .id("kafka-tail-start-modes")
@@ -36,15 +37,15 @@ impl KafkaView {
             },
         );
         let status = if !self.message_tail_running {
-            ("未运行", theme.muted_foreground)
+            ("未运行", PulseStatus::Unavailable)
         } else if self.message_tail_paused {
-            ("已暂停展示", theme.warning)
+            ("已暂停展示", PulseStatus::Warming)
         } else if self.message_tail_connected {
-            ("实时连接中", theme.success)
+            ("实时消费中", PulseStatus::Current)
         } else {
-            ("重连中", theme.warning)
+            ("重连中", PulseStatus::Warming)
         };
-        let status_text = if self.message_tail_reconnect_attempt == 0 {
+        let status_text = if !self.message_tail_running || self.message_tail_reconnect_attempt == 0 {
             status.0.to_owned()
         } else {
             format!(
@@ -70,6 +71,8 @@ impl KafkaView {
             .id("kafka-tail-actions")
             .debug_selector(|| "kafka-tail-actions".into())
             .flex_none()
+            .min_w_0()
+            .flex_wrap()
             .items_end()
             .gap(px(6.0))
             .child(
@@ -207,21 +210,27 @@ impl KafkaView {
                             .gap(px(2.0))
                             .child(
                                 h_flex()
+                                    .min_w_0()
+                                    .flex_wrap()
+                                    .items_center()
                                     .gap(px(8.0))
-                                    .child(div().size(px(8.0)).rounded_full().bg(status.1))
                                     .child(
                                         div()
                                             .text_sm()
                                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                             .child("持续实时消费"),
                                     )
-                                    .child(div().text_xs().text_color(status.1).child(status_text)),
+                                    .child(
+                                        pulse_status_badge_with_label(status.1, status_text, cx)
+                                            .debug_selector(|| "kafka-tail-status".into()),
+                                    ),
                             )
                             .child(
                                 div()
                                     .text_xs()
                                     .text_color(theme.muted_foreground)
-                                    .truncate()
+                                    .min_w_0()
+                                    .whitespace_normal()
                                     .child(format!("{} · {}", window_text, stats_text)),
                             ),
                     )
@@ -247,23 +256,39 @@ impl KafkaView {
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let record_count = self.message_tail_records.len();
-        let show_panel = self.message_tail_running
-            || record_count > 0
-            || self.message_tail_dropped_records > 0
-            || self.message_tail_evicted_records > 0;
         let rows = if record_count == 0 {
-            v_flex()
-                .h_full()
-                .items_center()
-                .justify_center()
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child(if self.message_tail_running {
-                    "等待实时消息…"
-                } else {
-                    "开始后，实时消息会显示在这里"
-                })
-                .into_any_element()
+            let (selector, status, label, message) = if !self.message_tail_running {
+                (
+                    "kafka-live-idle",
+                    PulseStatus::Unavailable,
+                    "未运行",
+                    "开始后，实时消息会显示在这里。",
+                )
+            } else if self.message_tail_paused {
+                (
+                    "kafka-live-paused",
+                    PulseStatus::Warming,
+                    "暂停展示",
+                    "消费任务仍在运行；暂停期间收到的消息不会进入窗口。",
+                )
+            } else if !self.message_tail_connected {
+                (
+                    "kafka-live-reconnecting",
+                    PulseStatus::Warming,
+                    "重连中",
+                    "正在等待消费连接恢复。",
+                )
+            } else {
+                (
+                    "kafka-live-waiting",
+                    PulseStatus::Warming,
+                    "等待消息",
+                    "当前窗口尚未收到实时消息。",
+                )
+            };
+            super::render_message_workspace::message_state_hint(
+                selector, status, label, message, cx,
+            )
         } else {
             let body = uniform_list(
                 "kafka-message-tail-list",
@@ -289,39 +314,35 @@ impl KafkaView {
             .w_full()
             .min_w_0()
             .flex_1();
-            v_flex().h_full().min_h_0().child(body).into_any_element()
+            v_flex().flex_1().min_h_0().child(body).into_any_element()
         };
-        let mut panel = v_flex()
+        v_flex()
             .id("kafka-message-tail")
             .debug_selector(|| "kafka-message-tail".into())
             .w_full()
             .flex_none()
-            .min_h_0();
-        if show_panel {
-            panel = panel
-                .h(px(MESSAGE_TAIL_RESULTS_HEIGHT))
-                .border_1()
-                .border_color(theme.border)
-                .rounded(px(6.0))
-                .child(
-                    h_flex()
-                        .h(px(34.0))
-                        .flex_none()
-                        .items_center()
-                        .gap(px(8.0))
-                        .px(px(12.0))
-                        .border_b_1()
-                        .border_color(theme.border)
-                        .bg(theme.secondary)
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("实时窗口")
-                        .child(div().flex_1().min_w_0())
-                        .child(format!("{} 条", self.message_tail_records.len())),
-                )
-                .child(rows);
-        }
-        panel
+            .min_h_0()
+            .h(px(MESSAGE_TAIL_RESULTS_HEIGHT))
+            .border_1()
+            .border_color(theme.border)
+            .rounded(px(6.0))
+            .child(
+                h_flex()
+                    .h(px(34.0))
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(12.0))
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .bg(theme.secondary)
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child("实时窗口")
+                    .child(div().flex_1().min_w_0())
+                    .child(format!("{} 条", self.message_tail_records.len())),
+            )
+            .child(rows)
     }
 
     fn render_tail_message_row(

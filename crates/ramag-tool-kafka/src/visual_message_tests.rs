@@ -90,8 +90,7 @@ fn kafka_message_table_and_detail_fit_three_window_widths(cx: &mut TestAppContex
         cx.notify();
     });
     visual_cx.run_until_parked();
-    // Topic controls push the result below the first viewport; interact only
-    // after scrolling the actual page so the row is visible and clickable.
+    // Scroll the historical surface if necessary before clicking its first row.
     kafka_entity.update(visual_cx, |view, cx| {
         let max = view.message_page_scroll.max_offset();
         view.message_page_scroll
@@ -273,10 +272,14 @@ fn kafka_message_table_and_detail_fit_three_window_widths(cx: &mut TestAppContex
         if width < 1280.0 {
             let max_page_offset =
                 kafka_entity.read_with(visual_cx, |view, _| view.message_page_scroll.max_offset());
-            assert!(
-                max_page_offset.y > px(0.0),
-                "窄窗口消息页内容超出视口时应提供纵向滚动范围: {max_page_offset:?}"
-            );
+            if max_page_offset.y == px(0.0) {
+                assert!(
+                    detail.bottom() <= messages.bottom() && table.bottom() <= messages.bottom(),
+                    "不需要滚动时结果区应完整可见"
+                );
+                continue;
+            }
+            assert!(max_page_offset.y > px(0.0));
             kafka_entity.update(visual_cx, |view, cx| {
                 view.message_page_scroll
                     .set_offset(gpui_kit::point(-max_page_offset.x, -max_page_offset.y));
@@ -395,6 +398,8 @@ fn kafka_message_production_requires_confirmation_and_preserves_failure_input(
     });
     visual_cx.run_until_parked();
 
+    click(visual_cx, "kafka-message-mode-produce");
+    visual_cx.run_until_parked();
     assert!(visual_cx.debug_bounds("kafka-message-producer").is_some());
     click(visual_cx, "kafka-produce-message");
     visual_cx.run_until_parked();

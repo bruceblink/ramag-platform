@@ -255,15 +255,11 @@ impl KafkaView {
             .when(compact, |options| options.w_full().flex_wrap())
             .child(message_search_fields)
             .child(message_search_mode_field);
-        let show_tail_controls =
-            self.selected_topic.is_some() || !value(&self.topic_input, cx).is_empty();
         v_flex()
             .w_full()
+            .min_w_0()
             .flex_none()
             .gap(px(8.0))
-            .when(show_tail_controls, |view| {
-                view.child(self.render_message_tail_controls(window, cx))
-            })
             .child(
                 h_flex()
                     .debug_selector(|| "kafka-message-query-row".into())
