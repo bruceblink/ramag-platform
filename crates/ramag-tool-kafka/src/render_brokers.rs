@@ -161,16 +161,13 @@ impl KafkaView {
                 .border_1()
                 .border_color(theme.border)
                 .rounded(px(6.0))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(if self.topics_loaded {
-                            "本次已读取列表没有 Topic"
-                        } else {
-                            "尚未取得 Topic 列表，请刷新元数据"
-                        }),
-                );
+                .child(div().text_xs().text_color(theme.muted_foreground).child(
+                    if self.topics_loaded {
+                        "本次已读取列表没有 Topic"
+                    } else {
+                        "尚未取得 Topic 列表，请刷新元数据"
+                    },
+                ));
         }
         let mut rows = v_flex()
             .w_full()
