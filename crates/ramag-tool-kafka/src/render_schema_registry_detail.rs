@@ -8,7 +8,9 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let versions = self.render_schema_versions(&theme, compact, cx);
+        let versions = self
+            .render_schema_versions(&theme, compact, cx)
+            .into_any_element();
         let detail = self.render_schema_version_content(&theme, cx);
         v_flex()
             .id("kafka-schema-registry-detail")
