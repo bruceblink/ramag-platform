@@ -7,6 +7,9 @@ impl KafkaView {
         } else {
             KafkaReadOnlyState::ReadWrite
         };
+        if !self.read_only.allows_admin() {
+            self.topic_create_expanded = false;
+        }
         self.notice = Some((
             if self.read_only.allows_admin() {
                 "Topic 管理模式已启用；保存配置后会保留此设置".into()

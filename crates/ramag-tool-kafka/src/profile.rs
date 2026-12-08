@@ -141,6 +141,7 @@ impl KafkaView {
         self.reset_ksqldb_query();
         self.reset_acl_state(window, cx);
         self.selected_cluster_id = None;
+        self.topic_create_expanded = false;
         self.selected_topic = None;
         self.metadata = None;
         self.topics.clear();
@@ -239,6 +240,7 @@ impl KafkaView {
         self.clear_acl_snapshot();
         self.invalidate_acl_operation();
         self.selected_cluster_id = Some(id);
+        self.topic_create_expanded = false;
         self.selected_topic = None;
         self.invalidate_topic_operation();
         self.metadata = None;

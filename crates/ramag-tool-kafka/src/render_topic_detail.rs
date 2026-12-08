@@ -1,4 +1,5 @@
 use super::*;
+use ramag_ui::pulse_ui::{PulseStatus, pulse_status_badge_with_label};
 
 impl KafkaView {
     pub(super) fn render_topic_detail(
@@ -17,23 +18,48 @@ impl KafkaView {
             || self.deleting;
         let mut rows = v_flex()
             .w_full()
+            .min_w_0()
+            .flex_none()
             .border_1()
             .border_color(theme.border)
             .rounded(px(6.0));
+        if topic.partitions.is_empty() {
+            rows = rows.child(
+                ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                    PulseStatus::Unavailable,
+                    "无 Partition 数据",
+                    "当前 Topic 快照未提供 Partition。",
+                    cx,
+                )
+                .id("kafka-topic-partitions-empty")
+                .debug_selector(|| "kafka-topic-partitions-empty".into())
+                .role(gpui_kit::Role::Status)
+                .whitespace_normal(),
+            );
+        }
         for partition in topic.partitions.iter().take(MAX_VISIBLE_PARTITIONS) {
             let partition_id = partition.id;
             let topic_name = topic.name.clone();
             let selector = format!("kafka-topic-partition-browse-{partition_id}");
+            let (status, label) = partition_metadata_status(partition);
             rows = rows.child(
                 v_flex()
                     .w_full()
+                    .min_w_0()
+                    .border_b_1()
+                    .border_color(theme.border)
                     .child(partition_row(partition, &theme))
                     .child(
                         h_flex()
                             .w_full()
-                            .justify_end()
+                            .min_w_0()
+                            .items_center()
+                            .flex_wrap()
+                            .justify_between()
+                            .gap(px(6.0))
                             .px(px(12.0))
                             .pb(px(8.0))
+                            .child(pulse_status_badge_with_label(status, label, cx))
                             .child(
                                 ramag_ui::clickable_button(SharedString::from(selector.clone()))
                                     .debug_selector(move || selector.clone())
@@ -78,7 +104,12 @@ impl KafkaView {
             .gap(px(8.0))
             .child(section_heading(
                 "Topic 详情",
-                "Partition、Leader、ISR 与 Offset",
+                format!(
+                    "{} · {} 个 Partition（显示 {} 个）",
+                    if topic.internal { "内部 Topic" } else { "用户 Topic" },
+                    topic.partitions.len(),
+                    topic.partitions.len().min(MAX_VISIBLE_PARTITIONS)
+                ),
                 &theme,
             ))
             .child(
@@ -117,15 +148,21 @@ impl KafkaView {
                     ),
             )
             .child(
-                div()
-                    .relative()
+                h_flex()
+                    .id("kafka-partition-viewport")
+                    .debug_selector(|| "kafka-partition-viewport".into())
                     .flex_1()
+                    .min_w_0()
                     .min_h_0()
+                    .items_stretch()
                     .child(
                         div()
                             .id("kafka-partition-scroll")
                             .debug_selector(|| "kafka-partition-scroll".into())
-                            .size_full()
+                            .h_full()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
                             .overflow_y_scroll()
                             .track_scroll(&self.topic_partition_scroll)
                             .child(rows),
@@ -134,15 +171,14 @@ impl KafkaView {
                         div()
                             .id("kafka-partition-v-scrollbar")
                             .debug_selector(|| "kafka-partition-v-scrollbar".into())
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .right_0()
-                            .w(px(12.0))
+                            .h_full()
+                            .w(px(KAFKA_TOPIC_SCROLLBAR_WIDTH))
+                            .flex_none()
+                            .bg(theme.scrollbar)
                             .child(
                                 Scrollbar::vertical(&self.topic_partition_scroll)
                                     .id("kafka-partition-v-scrollbar-control")
-                                    .mode(ScrollbarMode::Hover),
+                                    .mode(ScrollbarMode::Always),
                             ),
                     ),
             )
@@ -194,11 +230,54 @@ impl KafkaView {
                     .icon(IconName::Search)
                     .label("浏览消息")
                     .when(compact, |button| button.w_full())
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.section = KafkaSection::Messages;
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.message_mode = KafkaMessageMode::Browse;
-                        cx.notify();
+                        this.navigate_to_section(KafkaSection::Messages, window, cx);
                     })),
             )
+    }
+}
+
+/// Metadata coverage is not a live health probe; never infer health from missing fields.
+fn partition_metadata_status(
+    partition: &ramag_domain::entities::KafkaPartition,
+) -> (PulseStatus, &'static str) {
+    if partition.leader.is_none_or(|leader| leader < 0) {
+        (PulseStatus::Unavailable, "Leader 未知")
+    } else if partition.replicas.is_empty() {
+        (PulseStatus::Unavailable, "副本信息未知")
+    } else if partition.replicas.iter().all(|id| partition.isr.contains(id))
+        && partition.isr.iter().all(|id| partition.replicas.contains(id))
+    {
+        (PulseStatus::Current, "ISR 覆盖全部副本")
+    } else {
+        (PulseStatus::Warming, "ISR 与副本不一致")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ramag_domain::entities::KafkaPartition;
+
+    #[test]
+    fn partition_metadata_status_distinguishes_missing_and_incomplete_isr() {
+        let mut partition = KafkaPartition {
+            id: 0,
+            leader: None,
+            replicas: vec![1, 2],
+            isr: vec![1, 2],
+            low_watermark: None,
+            high_watermark: None,
+        };
+        assert_eq!(partition_metadata_status(&partition).1, "Leader 未知");
+        partition.leader = Some(1);
+        assert_eq!(partition_metadata_status(&partition).1, "ISR 覆盖全部副本");
+        partition.isr = vec![1];
+        assert_eq!(partition_metadata_status(&partition).1, "ISR 与副本不一致");
+        partition.isr = vec![1, 3];
+        assert_eq!(partition_metadata_status(&partition).1, "ISR 与副本不一致");
+        partition.replicas.clear();
+        assert_eq!(partition_metadata_status(&partition).1, "副本信息未知");
     }
 }

@@ -2212,8 +2212,22 @@ PR #8 经 Rebase 合并至 `657e3867`。注入状态测试不代表实际服务�
 概览连接诊断和指标错误独立滚动，保留恢复入口、快照来源及采集时间，不改指标采集契约。
 双主题回归覆盖部分元数据、导航、长错误与重试；保留原有布局、骨架屏及权限测试。
 验证：`cargo test --locked -p ramag-tool-kafka --lib -- --test-threads=1` 和 Desktop CI。
+[Desktop CI #47995324372](https://github.com/bruceblink/ramag-platform/actions/runs/47995324372)
+三平台 PR 质量门禁通过；Linux/macOS 日志确认未知计数、部分元数据导航、保留本地配置、
+长错误重试、指标与 Topic 的 Partition 定位回归通过。PR #10 经 Rebase 合并至 `687dba9c`。
+
+第三切片（KUI-3）：Topic 与 Partition 主从工作区。创建表单默认折叠并保留输入草稿，
+仅有管理权限且非阻塞状态时可展开；继续复用现有创建、扩容、删除确认和内部 Topic 保护。
+列表区分尚无读取结果、已读取空列表及无匹配，保留筛选之外的选中 Topic 详情，
+显示匹配数量和已有列表；运行时诊断使用有界滚动，刷新入口独立。
+详情展示实际 Partition 数量及显示上限；Leader 未知、副本信息未知和 ISR 集合不一致不推断为健康。
+分区列表使用独立 16px 滚动条，不覆盖行内容；切换 Topic 重置详情滚动位置；
+保持原有搜索、分页、200 项分区展示上限、历史消息定位与安全写入契约。
+新增双主题创建表单折叠、只读约束、草稿及选中项保留、空态、错误与滚动边界回归，
+保留现有实际点击创建/扩容/删除确认测试和跨消息模式定位断言。
+验证：`cargo test --locked -p ramag-tool-kafka --lib -- --test-threads=1` 和 Desktop CI。
 当前待 CI；真实 Kafka 服务、原生专项截图和系统辅助功能树仍待验收。
-后续切片：Topic/Partition、消费者组主从布局、Schema Registry、Connect、ksqlDB、ACL 和配置界面，
+后续切片：消费者组主从布局、Schema Registry、Connect、ksqlDB、ACL 和配置界面，
 最后整体视觉与交互验收；不改变现有业务接口。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
