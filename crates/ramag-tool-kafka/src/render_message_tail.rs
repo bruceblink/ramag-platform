@@ -45,7 +45,8 @@ impl KafkaView {
         } else {
             ("重连中", PulseStatus::Warming)
         };
-        let status_text = if !self.message_tail_running || self.message_tail_reconnect_attempt == 0 {
+        let status_text = if !self.message_tail_running || self.message_tail_reconnect_attempt == 0
+        {
             status.0.to_owned()
         } else {
             format!(
