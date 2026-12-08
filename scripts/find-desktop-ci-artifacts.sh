@@ -38,5 +38,5 @@ while IFS= read -r run_id; do
 done <<<"$run_ids"
 
 echo "No successful Desktop CI run has all three packages for $commit." >&2
-echo "Run or rerun Desktop CI for this exact main commit, then retry release $tag." >&2
+echo "Rerun the packaging-enabled Desktop CI for this exact main commit, or dispatch Desktop CI on main with build_packages=true if it is still HEAD; then retry release $tag." >&2
 exit 1

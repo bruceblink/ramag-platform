@@ -2,6 +2,11 @@ name: Desktop CI
 
 on:
   workflow_dispatch:
+    inputs:
+      build_packages:
+        description: "Build verified release packages (main only)"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - ".cargo/**"
@@ -29,16 +34,52 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a manually requested package build when another quality run starts.
+  group: desktop-ci-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.build_packages && 'package' || 'quality' }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_packages) }}
 
 env:
   CARGO_TERM_COLOR: always
+  # Hosted runners are ephemeral. Do not transfer incremental state or debug
+  # symbols for development/test artifacts; the release profile is unchanged.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
   RAMAG_PACKAGE_PUBLISHER: ${{ github.repository_owner }}
 
 jobs:
+  source-quality:
+    name: Source quality gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Reject packaging outside main
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Verified release packages must be built from main."
+          exit 1
+
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install formatting toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          toolchain="$(awk -F '"' '/^[[:space:]]*channel[[:space:]]*=/ { print $2; exit }' rust-toolchain.toml)"
+          [[ -n "$toolchain" ]]
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt
+
+      - name: Check formatting and source conventions
+        run: |
+          cargo fmt-check
+          make size-check log-check
+
   linux-quality:
     name: Linux x86_64 quality gates
+    needs: source-quality
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -99,17 +140,16 @@ jobs:
           rustup run "$toolchain" rustc -Vv
           uname -m
 
-      - name: Restore Cargo download cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore lean Cargo dependency and build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: linux-ci-build-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: |
-            linux-ci-build-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-            linux-ci-build-v2-
+          prefix-key: ramag-quality-v3
+          workspaces: ". -> target"
+          cache-bin: "false"
+          cache-workspace-crates: "false"
+          # Release builds may restore the quality cache but must not fill it
+          # with release-profile binaries. Only successful main quality runs save.
+          save-if: ${{ github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages) }}
 
       - name: Validate Linux packaging logic
         run: |
@@ -118,22 +158,15 @@ jobs:
           make linux-package-test
           bash scripts/test-update-deltas.sh
 
-      - name: Check formatting
-        run: cargo fmt-check
-
-      - name: Check all targets
-        run: cargo check-all
+      # Clippy already type-checks the same locked workspace and all targets.
+      - name: Lint and check all targets
+        run: cargo clippy-all
 
       - name: Check opt-in UI profiler
         run: cargo check --locked -p ramag-bin --features ui-profiling --examples
 
       - name: Test opt-in UI profiler
         run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
-
-      - name: Check source conventions and lint all targets
-        run: |
-          make size-check log-check
-          cargo clippy-all
 
       - name: Test workspace
         run: cargo test-all
@@ -161,11 +194,11 @@ jobs:
         run: bash scripts/linux/smoke-ui.sh
 
       - name: Build verified Linux packages
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
         run: make linux-package
 
       - name: Upload verified Linux packages
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ramag-linux-${{ github.sha }}
@@ -180,6 +213,7 @@ jobs:
 
   macos-quality:
     name: macOS quality gates
+    needs: source-quality
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -204,37 +238,29 @@ jobs:
           uname -m
           jq --version
 
-      - name: Restore Cargo download cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore lean Cargo dependency and build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: macos-ci-build-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: |
-            macos-ci-build-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-            macos-ci-build-v2-
+          prefix-key: ramag-quality-v3
+          workspaces: ". -> target"
+          cache-bin: "false"
+          cache-workspace-crates: "false"
+          # Release builds may restore the quality cache but must not fill it
+          # with release-profile binaries. Only successful main quality runs save.
+          save-if: ${{ github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages) }}
 
       - name: Validate macOS packaging logic
         run: make mac-package-test
 
-      - name: Check formatting
-        run: cargo fmt-check
-
-      - name: Check all targets
-        run: cargo check-all
+      # Clippy already type-checks the same locked workspace and all targets.
+      - name: Lint and check all targets
+        run: cargo clippy-all
 
       - name: Check opt-in UI profiler
         run: cargo check --locked -p ramag-bin --features ui-profiling --examples
 
       - name: Test opt-in UI profiler
         run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
-
-      - name: Check source conventions and lint all targets
-        run: |
-          make size-check log-check
-          cargo clippy-all
 
       - name: Test workspace
         run: cargo test-all
@@ -249,11 +275,11 @@ jobs:
         run: cargo run --locked -p ramag-bin --example ui-preview -- --smoke home dark 1440 900
 
       - name: Build verified macOS package
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
         run: make mac-package
 
       - name: Upload verified macOS package
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ramag-macos-${{ github.sha }}
@@ -267,6 +293,7 @@ jobs:
 
   windows-quality:
     name: Windows x64 quality gates
+    needs: source-quality
     runs-on: windows-2025
     timeout-minutes: 120
     steps:
@@ -321,17 +348,16 @@ jobs:
           where.exe cmake
           cmake --version
 
-      - name: Restore Cargo download cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore lean Cargo dependency and build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: windows-ci-build-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: |
-            windows-ci-build-v2-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-            windows-ci-build-v2-
+          prefix-key: ramag-quality-v3
+          workspaces: ". -> target"
+          cache-bin: "false"
+          cache-workspace-crates: "false"
+          # Release builds may restore the quality cache but must not fill it
+          # with release-profile binaries. Only successful main quality runs save.
+          save-if: ${{ github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages) }}
 
       - name: Validate Windows packaging logic
         shell: pwsh
@@ -345,13 +371,12 @@ jobs:
           $PesterConfig.Run.Exit = $true
           Invoke-Pester -Configuration $PesterConfig
 
-      - name: Check formatting
+      # Keep the Windows-specific source size script as a platform regression.
+      - name: Lint and check all targets
         shell: pwsh
-        run: cargo fmt-check
-
-      - name: Check all targets
-        shell: pwsh
-        run: cargo check-all
+        run: |
+          ./scripts/windows/check-source-size.ps1
+          cargo clippy-all
 
       - name: Check opt-in UI profiler
         shell: pwsh
@@ -360,12 +385,6 @@ jobs:
       - name: Test opt-in UI profiler
         shell: pwsh
         run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
-
-      - name: Check source sizes and lint all targets
-        shell: pwsh
-        run: |
-          ./scripts/windows/check-source-size.ps1
-          cargo clippy-all
 
       # Linux and macOS run the complete workspace suite. Windows runs focused
       # package tests because the all-platform suite has already covered the
@@ -386,12 +405,12 @@ jobs:
           -- --ignored --exact --test-threads=1
 
       - name: Build, package, and smoke test Windows
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
         shell: pwsh
         run: ./scripts/package-windows.ps1 -SmokeTest
 
       - name: Upload verified Windows package
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ramag-windows-${{ github.sha }}
