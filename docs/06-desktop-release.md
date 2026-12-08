@@ -2,7 +2,7 @@
 
 > 状态：Linux x86_64、Windows x64、macOS ARM64 安装包已通过 GitHub Actions 发布；后续版本继续由同一工作流构建和校验。
 >
-> 更新日期：2026-11-28。
+> 更新日期：2026-12-08。
 >
 > 版本记录：[CHANGELOG.md](../CHANGELOG.md)；开发与验收缺口统一见[主线开发计划](01-development-plan.md)。
 >
@@ -21,7 +21,7 @@
 | `make dmg-*` | macOS 本机生成指定架构的开发 DMG | 否 |
 | `make mac-package` | macOS 本机复现 ARM64 Release 打包 | 否 |
 | `make linux-package` | Linux x86_64 本机生成 deb 与 AppImage | 否 |
-| `Desktop CI` | 检查代码，在 `main` 上构建和验证三个平台的正式安装包 | 否 |
+| `Desktop CI` | PR 和 main 执行质量门禁；手动选择 `build_packages` 在 main 构建三平台正式安装包 | 否 |
 | `Desktop Release` | 通过 `v*` 标签或手动指定标签发布该提交已通过 CI 的安装包 | 是 |
 
 `cargo dev-release` 不创建安装包，也不代表对外发布。
@@ -171,7 +171,12 @@ scripts/linux/package-tests.sh
 ## GitHub Actions 流程
 
 ```text
-Desktop CI 在 main 运行三平台质量检查
+Desktop CI（PR、main push、普通手动运行）
+  → 一次共享源码检查
+  → 三平台质量检查，不生成安装包
+
+Desktop CI（main 手动运行，build_packages=true）
+  → 同一提交的完整质量检查
   → 构建并验证安装包
   → 按提交保存 Windows、macOS 和 Linux 产物
 
@@ -181,11 +186,15 @@ Desktop Release 收到 v* 标签或手动输入的标签
   → 发布四个完整安装包及可用的差分包
 ```
 
-Desktop CI 对拉取请求执行质量检查。`main` 的提交通过各平台检查后，各平台任务分别打包、验证并上传产物，产物保留 14 天。
+Desktop CI 对拉取请求及 main 的代码变更执行同一质量门禁。共享源码检查先执行格式和源码规范检查；三个平台再执行严格 Clippy 全目标检查、可选 UI profiler 检查和测试、平台测试及适用的原生窗口冒烟测试。Clippy 已包含相同目标的类型检查，不再单独重复执行 `cargo check-all`。Windows 仍执行独立 MSVC 验证和 Windows 专项测试。
+
+仅当在 main 手动触发 Desktop CI 并明确启用 `build_packages` 时，各平台在质量检查成功后打包、验证并上传产物，保留 14 天。普通质量运行与打包运行使用不同并发组；普通提交不会取消正式打包任务。发布 profile、原有安装包结构、SHA-256、标签和发布权限不变。
+
+CI 使用固定提交的 `Swatinem/rust-cache` 缓存外部 Rust 依赖及其编译中间产物，按平台、实际 Rust 工具链和 Cargo 配置、依赖状态区分。仅成功的 main 普通质量任务保存缓存；PR 和打包任务只恢复缓存。开发及测试 profile 在 CI 中关闭调试符号和增量编译，避免跨 Runner 转移大型中间状态。正式 release profile 不变。首次迁移为冷缓存，不能用首次耗时或历史结果声称优化已达标。
 
 Desktop Release 从同一仓库查找 `main` 上目标提交的成功 CI。只有同一次运行包含有效的三平台产物，才会下载并核验。发布任务在 `desktop-release` 环境中运行，拥有读取 Actions 和发布 Release 的权限。发布阶段复用安装包，编译只在 CI 执行。
 
-已正式发布的同名 Release 不会被覆盖；失败后遗留的草稿可以由同一标签工作流重试。所有 GitHub 官方 Action 都固定到完整 commit SHA。
+已正式发布的同名 Release 不会被覆盖；失败后遗留的草稿可以由同一标签工作流重试。所有外部 Action 都固定到完整 commit SHA。
 
 ## 如何使用
 
@@ -197,7 +206,7 @@ Desktop Release 从同一仓库查找 `main` 上目标提交的成功 CI。只�
 Actions → Desktop CI → Run workflow → main
 ```
 
-推送 `main` 也会触发对应的 CI。一次成功运行包含以下三份产物：
+推送 `main` 或使用默认手动参数只执行质量门禁，不创建安装包。需要安装包时，在当前 `main` 提交上手动勾选 `build_packages` 后运行。一次成功的打包运行包含以下三份产物：
 
 - Windows Artifact：安装器、平台 SHA-256。
 - macOS Artifact：ARM64 DMG、平台 SHA-256。
@@ -208,11 +217,11 @@ Actions → Desktop CI → Run workflow → main
 ### 正式发布
 
 1. 修改根 `Cargo.toml` 的 workspace 版本，并通过 Cargo 检查同步 `Cargo.lock`；同步更新 `CHANGELOG.md` 和面向用户的版本说明。
-2. 完成本地检查和真实桌面验收，确认同一提交的 Desktop CI 成功并已上传三个平台的产物。
+2. 完成本地检查和真实桌面验收，在目标提交仍为 main HEAD 时手动运行 Desktop CI，启用 `build_packages`，确认成功且已上传三个平台的产物。
 3. 创建与 Cargo 版本一致的附注标签，例如 `v0.10.0`，并指向该 CI 的提交。
 4. 推送标签，等待 Desktop Release 复核产物并发布。核对公开 Release、校验文件和更新清单。
 
-已推送的标签保留原提交。如果发布失败，在 `main` 手动运行 Desktop Release，填写原 `release_tag`。若 CI 产物过期或缺失，先重跑该提交的 Desktop CI。如果该提交仍是 `main` 的最新提交，也可手动触发 Desktop CI。恢复产物后再重试发布。
+已推送的标签保留原提交。如果发布失败，在 `main` 手动运行 Desktop Release，填写原 `release_tag`。若 CI 产物过期或缺失，先重跑该提交原有的打包 CI（保留原参数）。如果该提交仍是 `main` 的最新提交，也可手动触发 Desktop CI 并启用 `build_packages`。普通质量运行不能替代打包运行；不能使用其他提交的产物。恢复产物后再重试发布。
 
 正式使用前必须在 GitHub 设置中完成：
 
@@ -423,7 +432,7 @@ Windows 应在受保护任务中签名应用、Inno Setup 安装器和卸载器�
 - Windows 使用明确的 `windows-2025` x64 Runner。
 - macOS 使用明确的 `macos-15` ARM64 Runner，并只构建 `aarch64-apple-darwin`。
 - Linux 使用明确的 `ubuntu-24.04` x64 Runner。
-- 三个平台都使用 `rust-toolchain.toml` 配置的 stable 工具链。Desktop CI 按平台缓存 Cargo 依赖和 `target/`，发布读取独立的安装包产物。
+- 三个平台都使用 `rust-toolchain.toml` 配置的 stable 工具链。Desktop CI 按平台、工具链和依赖状态恢复精简的 Cargo 依赖及编译缓存，不保存整个 `target/` 的工作区构建和发布产物；发布读取独立的安装包产物。
 - Runner 标签内部的 Visual Studio、Windows SDK、Xcode 和系统工具仍会滚动更新，因此不是字节级可复现构建。
 
 工具链或 GPUI 升级后，重新运行 Desktop CI 并执行真实桌面验收。
