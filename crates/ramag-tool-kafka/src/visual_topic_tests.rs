@@ -91,11 +91,13 @@ fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppCont
         let partitions = visual_cx.debug_bounds("kafka-partition-scroll");
         let partition_scrollbar = visual_cx.debug_bounds("kafka-partition-v-scrollbar");
         assert!(
-            partitions.zip(partition_scrollbar).is_some_and(|(content, gutter)| {
-                content.size.height > px(0.0)
-                    && content.right() <= gutter.origin.x
-                    && gutter.size.width == px(crate::KAFKA_TOPIC_SCROLLBAR_WIDTH)
-            }),
+            partitions
+                .zip(partition_scrollbar)
+                .is_some_and(|(content, gutter)| {
+                    content.size.height > px(0.0)
+                        && content.right() <= gutter.origin.x
+                        && gutter.size.width == px(crate::KAFKA_TOPIC_SCROLLBAR_WIDTH)
+                }),
             "Partition 内容必须与滚动条独立布局"
         );
         assert!(
@@ -319,8 +321,9 @@ fn kafka_topic_browsing_preserves_draft_and_selection_across_feedback(cx: &mut T
                 view.read_only = KafkaReadOnlyState::ReadOnly;
                 view.topic_search
                     .update(cx, |input, cx| input.set_value("", window, cx));
-                view.topic_create_name
-                    .update(cx, |input, cx| input.set_value("retained-draft", window, cx));
+                view.topic_create_name.update(cx, |input, cx| {
+                    input.set_value("retained-draft", window, cx)
+                });
                 cx.notify();
             });
         });
@@ -379,7 +382,10 @@ fn kafka_topic_browsing_preserves_draft_and_selection_across_feedback(cx: &mut T
         cx.run_until_parked();
         assert!(cx.debug_bounds("kafka-topic-row-events").is_some());
         assert!(cx.debug_bounds("kafka-topic-retry").is_some());
-        assert!(cx.debug_bounds("kafka-topic-runtime-error-scroll").is_some());
+        assert!(
+            cx.debug_bounds("kafka-topic-runtime-error-scroll")
+                .is_some()
+        );
         assert!(cx.debug_bounds("kafka-topic-selection-filtered").is_none());
     }
 }

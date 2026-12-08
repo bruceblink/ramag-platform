@@ -51,15 +51,20 @@ impl KafkaView {
         let list_summary = if self.loading_runtime {
             "正在同步 Topic 列表".to_owned()
         } else if self.topics_loaded {
-            format!("已读取 {} 个 Topic · 匹配 {visible_count} 个", self.topics.len())
+            format!(
+                "已读取 {} 个 Topic · 匹配 {visible_count} 个",
+                self.topics.len()
+            )
         } else if !self.topics.is_empty() {
-            format!("已有 {} 个 Topic · 匹配 {visible_count} 个", self.topics.len())
+            format!(
+                "已有 {} 个 Topic · 匹配 {visible_count} 个",
+                self.topics.len()
+            )
         } else {
             "尚未取得 Topic 列表".to_owned()
         };
-        let selection_filtered = selected_topic.is_some_and(|topic| {
-            !query.is_empty() && !topic.name.to_lowercase().contains(&query)
-        });
+        let selection_filtered = selected_topic
+            .is_some_and(|topic| !query.is_empty() && !topic.name.to_lowercase().contains(&query));
         let list = if self.loading_runtime {
             let table = h_flex()
                 .id("kafka-topic-table")
@@ -371,11 +376,7 @@ impl KafkaView {
             )
     }
 
-    fn render_topic_runtime_error(
-        &self,
-        error: &str,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn render_topic_runtime_error(&self, error: &str, cx: &mut Context<Self>) -> impl IntoElement {
         h_flex()
             .id("kafka-topic-runtime-error")
             .debug_selector(|| "kafka-topic-runtime-error".into())

@@ -305,7 +305,8 @@ impl KafkaView {
     ) {
         self.invalidate_message_request();
         self.reset_message_paging();
-        self.topic_partition_scroll.set_offset(gpui_kit::point(px(0.0), px(0.0)));
+        self.topic_partition_scroll
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
         self.clear_message_tail(cx);
         self.selected_topic = Some(topic.clone());
         set_value(&self.topic_input, topic.clone(), window, cx);
