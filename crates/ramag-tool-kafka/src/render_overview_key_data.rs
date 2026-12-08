@@ -64,9 +64,11 @@ impl KafkaView {
                         .xsmall()
                         .label("打开")
                         .accessibility_label(format!("打开{}", section.label()))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            this.navigate_to_section(section, window, cx);
-                        })),
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, window, cx| {
+                                this.navigate_to_section(section, window, cx);
+                            },
+                        )),
                     ),
             )
     }
