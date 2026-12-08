@@ -19,9 +19,9 @@ impl KafkaView {
         } else if self.runtime_error.is_some() {
             ("同步失败", ramag_ui::pulse_ui::PulseStatus::Failed)
         } else if self.metadata.is_some() {
-            ("已连接", ramag_ui::pulse_ui::PulseStatus::Current)
+            ("元数据已读取", ramag_ui::pulse_ui::PulseStatus::Current)
         } else {
-            ("未连接", ramag_ui::pulse_ui::PulseStatus::Unavailable)
+            ("尚未同步", ramag_ui::pulse_ui::PulseStatus::Unavailable)
         };
         let admin_mode = if self.read_only.allows_admin() {
             ("管理已启用", ramag_ui::pulse_ui::PulseStatus::Warming)

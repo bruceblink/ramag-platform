@@ -185,3 +185,66 @@ fn kafka_welcome_action_stays_reachable_in_a_short_compact_window(cx: &mut TestA
     assert!(save.origin.y >= main.origin.y);
     assert!(save.bottom() <= main.bottom());
 }
+
+#[gpui_kit::test]
+fn kafka_cluster_refresh_error_preserves_local_rows_and_retry(cx: &mut TestAppContext) {
+    use gpui_kit::{ScrollDelta, ScrollEvent, TouchPhase};
+
+    cx.update(gpui_kit::component::init);
+    let cluster = KafkaClusterConfig::new("Retained Kafka", vec!["127.0.0.1:19092".into()]);
+    let service = Arc::new(KafkaService::new(
+        Arc::new(FakeKafkaDriver),
+        Arc::new(FakeStorage {
+            cluster: cluster.clone(),
+        }),
+    ));
+    let mut entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| KafkaView::new(service, window, cx));
+        entity = Some(view.clone());
+        let host = cx.new(|_| KafkaRetryTestHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    let Some(view) = entity else {
+        panic!("Kafka sidebar fixture");
+    };
+    cx.simulate_resize(size(px(1440.0), px(900.0)));
+    cx.run_until_parked();
+    let error = "模拟本地配置读取失败。\n".repeat(120);
+    view.update(cx, |view, cx| {
+        view.clusters = vec![cluster.clone()];
+        view.loading_clusters = false;
+        view.cluster_load_error = Some(error.clone());
+        view.notice = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let viewport = cx.debug_bounds("kafka-cluster-error-scroll").unwrap();
+    let notice = cx.debug_bounds("kafka-cluster-error-notice").unwrap();
+    let row = cx.debug_bounds("kafka-cluster-row").unwrap();
+    let retry = cx.debug_bounds("kafka-retry-clusters").unwrap();
+    assert!(notice.size.height > viewport.size.height);
+    assert!(viewport.bottom() <= row.origin.y);
+    assert!(retry.bottom() <= viewport.origin.y);
+    cx.simulate_mouse_move(viewport.center(), None, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_event(ScrollEvent {
+        position: viewport.center(),
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-240.0))),
+        touch_phase: TouchPhase::Moved,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let scrolled = cx.debug_bounds("kafka-cluster-error-notice").unwrap();
+    assert!(scrolled.origin.y < notice.origin.y);
+    assert_eq!(cx.debug_bounds("kafka-cluster-row"), Some(row));
+    assert_eq!(cx.debug_bounds("kafka-retry-clusters"), Some(retry));
+    assert!(view.read_with(cx, |view, _| {
+        view.cluster_load_error.as_deref() == Some(error.as_str()) && view.clusters.len() == 1
+    }));
+    super::click(cx, "kafka-retry-clusters");
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |view, _| {
+        !view.loading_clusters && view.cluster_load_error.is_none() && view.clusters.len() == 1
+    }));
+}
