@@ -26,7 +26,12 @@ impl KafkaView {
         let narrow = width < 700.0;
         // Give the list the larger share of the available space; the outer page
         // can still scroll when the stacked detail and management form are tall.
-        let split_max_height = (f32::from(viewport.height) - 360.0).max(320.0);
+        let reserved_height = if self.topic_create_form_visible() {
+            360.0
+        } else {
+            250.0
+        };
+        let split_max_height = (f32::from(viewport.height) - reserved_height).max(320.0);
         let compact_list_height = (f32::from(viewport.height) * 0.55).clamp(300.0, 520.0);
         let compact_detail_height = (f32::from(viewport.height) * 0.32).clamp(280.0, 360.0);
         let compact_split_height = compact_list_height + compact_detail_height + 14.0;
@@ -43,11 +48,18 @@ impl KafkaView {
             .selected_topic
             .as_ref()
             .and_then(|name| self.topics.iter().find(|topic| &topic.name == name));
-        let admin_disabled = !self.read_only.allows_admin()
-            || self.topic_operation
-            || self.loading_runtime
-            || self.saving
-            || self.deleting;
+        let list_summary = if self.loading_runtime {
+            "正在同步 Topic 列表".to_owned()
+        } else if self.topics_loaded {
+            format!("已读取 {} 个 Topic · 匹配 {visible_count} 个", self.topics.len())
+        } else if !self.topics.is_empty() {
+            format!("已有 {} 个 Topic · 匹配 {visible_count} 个", self.topics.len())
+        } else {
+            "尚未取得 Topic 列表".to_owned()
+        };
+        let selection_filtered = selected_topic.is_some_and(|topic| {
+            !query.is_empty() && !topic.name.to_lowercase().contains(&query)
+        });
         let list = if self.loading_runtime {
             let table = h_flex()
                 .id("kafka-topic-table")
@@ -91,17 +103,30 @@ impl KafkaView {
                 .child(table)
                 .into_any_element()
         } else if visible_indices.is_empty() {
-            v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("没有可显示的 Topic"),
+            let (selector, label, message) = if self.topics.is_empty() {
+                if self.topics_loaded {
+                    ("kafka-topics-empty", "空列表", "本次读取未返回 Topic。")
+                } else {
+                    (
+                        "kafka-topics-unavailable",
+                        "尚无读取结果",
+                        "请刷新集群元数据以取得 Topic 列表。",
+                    )
+                }
+            } else {
+                (
+                    "kafka-topics-no-match",
+                    "无匹配 Topic",
+                    "当前筛选未匹配已有 Topic；清除筛选可恢复列表。",
                 )
-                .into_any_element()
+            };
+            super::render_message_workspace::message_state_hint(
+                selector,
+                ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                label,
+                message,
+                cx,
+            )
         } else {
             let rows = uniform_list(
                 "kafka-topic-list",
@@ -200,15 +225,18 @@ impl KafkaView {
                         })
                         .when(!compact, |panel| panel.w(px(390.0)).flex_none())
                         .min_h_0()
-                        .items_center()
-                        .justify_center()
-                        .px(px(22.0))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child("选择 Topic 查看 Partition"),
-                        )
+                        .min_w_0()
+                        .child(super::render_message_workspace::message_state_hint(
+                            "kafka-topic-detail-empty",
+                            ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                            "尚无 Topic 详情",
+                            if self.selected_topic.is_some() {
+                                "当前快照未包含已选 Topic。"
+                            } else {
+                                "选择 Topic 查看 Partition。"
+                            },
+                            cx,
+                        ))
                         .into_any_element()
                 })
         };
@@ -251,8 +279,9 @@ impl KafkaView {
                                     .min_w_0()
                                     .text_xs()
                                     .text_color(theme.muted_foreground)
-                                    .truncate()
-                                    .child("Topic 与 Partition 元数据来自 Broker"),
+                                    .whitespace_normal()
+                                    .debug_selector(|| "kafka-topic-list-summary".into())
+                                    .child(list_summary),
                             ),
                     )
                     .child(
@@ -278,113 +307,12 @@ impl KafkaView {
                             ),
                     ),
             )
-            .child(
-                v_flex()
-                    .id("kafka-topic-admin")
-                    .debug_selector(|| "kafka-topic-admin".into())
-                    .w_full()
-                    .flex_none()
-                    .gap(px(9.0))
-                    .p(px(12.0))
-                    .border_1()
-                    .border_color(if self.read_only.allows_admin() {
-                        theme.warning.opacity(0.45)
-                    } else {
-                        theme.border
-                    })
-                    .rounded(px(6.0))
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .items_center()
-                            .justify_between()
-                            .when(compact, |row| row.flex_col().items_start())
-                            .gap(px(12.0))
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .when(compact, |copy| copy.flex_initial().w_full())
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .text_sm()
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .child("Topic 管理"),
-                                    )
-                                    .child(
-                                        div()
-                                            .w_full()
-                                            .min_w_0()
-                                            .text_xs()
-                                            .text_color(theme.muted_foreground)
-                                            .child(if self.read_only.allows_admin() {
-                                                "已启用管理模式；提交前会显示精确确认内容"
-                                            } else {
-                                                "当前为只读保护；请在配置页开启管理模式"
-                                            }),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(if self.read_only.allows_admin() {
-                                        theme.warning
-                                    } else {
-                                        theme.muted_foreground
-                                    })
-                                    .child(if self.read_only.allows_admin() {
-                                        "可创建 / 删除 / 扩容"
-                                    } else {
-                                        "写操作已禁用"
-                                    }),
-                            ),
-                    )
-                    .child(field(
-                        "新建 Topic",
-                        Input::new(&self.topic_create_name).small(),
-                        0.0,
-                    ))
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .when(compact, |row| row.flex_col().items_stretch())
-                            .when(!compact, |row| row.items_end())
-                            .gap(px(10.0))
-                            .child(field(
-                                "初始 Partition 数量",
-                                Input::new(&self.topic_create_partitions).small(),
-                                if compact { 0.0 } else { 150.0 },
-                            ))
-                            .child(field(
-                                "副本因子",
-                                Input::new(&self.topic_create_replication_factor).small(),
-                                if compact { 0.0 } else { 120.0 },
-                            ))
-                            .child(
-                                ramag_ui::clickable_button("kafka-topic-create")
-                                    .debug_selector(|| "kafka-topic-create".into())
-                                    .primary()
-                                    .small()
-                                    .icon(IconName::Plus)
-                                    .label("创建 Topic")
-                                    .when(compact, |button| button.w_full())
-                                    .disabled(admin_disabled)
-                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                        this.begin_create_topic(window, cx);
-                                    })),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(format!(
-                                "单次请求上限：{} 个 Partition、{} 个副本",
-                                MAX_KAFKA_PARTITIONS, MAX_KAFKA_REPLICAS
-                            )),
-                    ),
-            )
+            .child(self.render_topic_admin(compact, cx))
+            .when(!self.loading_runtime, |page| {
+                page.when_some(self.runtime_error.as_ref(), |page, error| {
+                    page.child(self.render_topic_runtime_error(error, cx))
+                })
+            })
             .child(
                 h_flex()
                     .debug_selector(|| "kafka-topic-split".into())
@@ -413,6 +341,22 @@ impl KafkaView {
                             .border_1()
                             .border_color(theme.border)
                             .rounded(px(6.0))
+                            .when(selection_filtered, |panel| {
+                                panel.child(
+                                    div()
+                                        .id("kafka-topic-selection-filtered")
+                                        .debug_selector(|| "kafka-topic-selection-filtered".into())
+                                        .role(gpui_kit::Role::Status)
+                                        .w_full()
+                                        .min_w_0()
+                                        .flex_none()
+                                        .p(px(8.0))
+                                        .text_xs()
+                                        .text_color(theme.muted_foreground)
+                                        .whitespace_normal()
+                                        .child("已选 Topic 不匹配筛选；保留右侧或下方详情。"),
+                                )
+                            })
                             .child(list)
                             .when(page_count > 0, |panel| {
                                 panel.child(self.render_topic_pagination(
@@ -424,6 +368,63 @@ impl KafkaView {
                             }),
                     )
                     .child(detail),
+            )
+    }
+
+    fn render_topic_runtime_error(
+        &self,
+        error: &str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        h_flex()
+            .id("kafka-topic-runtime-error")
+            .debug_selector(|| "kafka-topic-runtime-error".into())
+            .w_full()
+            .min_w_0()
+            .flex_none()
+            .items_start()
+            .gap(px(8.0))
+            .child(
+                v_flex()
+                    .id("kafka-topic-runtime-error-scroll")
+                    .debug_selector(|| "kafka-topic-runtime-error-scroll".into())
+                    .flex_1()
+                    .min_w_0()
+                    .max_h(px(92.0))
+                    .overflow_y_scroll()
+                    .child(
+                        ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                            ramag_ui::pulse_ui::PulseStatus::Failed,
+                            "集群运行诊断",
+                            error.to_owned(),
+                            cx,
+                        )
+                        .id("kafka-topic-runtime-error-notice")
+                        .role(gpui_kit::Role::Alert)
+                        .aria_label(error.to_owned())
+                        .flex_none()
+                        .whitespace_normal(),
+                    ),
+            )
+            .child(
+                ramag_ui::clickable_button("kafka-topic-retry")
+                    .debug_selector(|| "kafka-topic-retry".into())
+                    .outline()
+                    .small()
+                    .label("刷新")
+                    .disabled(
+                        self.loading_runtime
+                            || self.selected_cluster_id.is_none()
+                            || self.testing
+                            || self.saving
+                            || self.deleting
+                            || self.topic_operation
+                            || self.acl_operation
+                            || self.consumer_group_operation,
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.retry_runtime(window, cx);
+                    })),
             )
     }
 

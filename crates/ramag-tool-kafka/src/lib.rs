@@ -240,6 +240,7 @@ pub struct KafkaView {
     metadata: Option<KafkaClusterMetadata>,
     topics: Vec<KafkaTopic>,
     topics_loaded: bool,
+    topic_create_expanded: bool,
     topic_page_index: usize,
     topic_page_size: usize,
     topic_scroll: UniformListScrollHandle,
@@ -489,6 +490,7 @@ mod render_overview_key_data;
 mod render_schema_registry;
 mod render_schema_registry_detail;
 mod render_sidebar;
+mod render_topic_admin;
 mod render_topic_detail;
 mod render_topics;
 mod render_workspace;

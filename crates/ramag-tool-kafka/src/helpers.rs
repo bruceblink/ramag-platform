@@ -307,14 +307,16 @@ pub(super) fn partition_row(
 ) -> impl IntoElement {
     v_flex()
         .w_full()
+        .min_w_0()
         .gap(px(4.0))
         .px(px(12.0))
         .py(px(9.0))
-        .border_b_1()
-        .border_color(theme.border)
         .child(
             h_flex()
+                .min_w_0()
+                .flex_wrap()
                 .justify_between()
+                .gap(px(6.0))
                 .child(div().text_sm().child(format!("Partition {}", partition.id)))
                 .child(
                     div()
@@ -327,6 +329,8 @@ pub(super) fn partition_row(
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
+                .min_w_0()
+                .whitespace_normal()
                 .child(format!(
                     "ISR [{}] · replicas [{}]",
                     join_ids(&partition.isr),
@@ -337,6 +341,8 @@ pub(super) fn partition_row(
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
+                .min_w_0()
+                .whitespace_normal()
                 .child(format!(
                     "Offset {} → {}",
                     display_option_i64(partition.low_watermark),

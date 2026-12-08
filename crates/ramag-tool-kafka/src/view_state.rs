@@ -372,6 +372,7 @@ impl KafkaView {
             metadata: None,
             topics: Vec::new(),
             topics_loaded: false,
+            topic_create_expanded: false,
             topic_page_index: 0,
             topic_page_size: DEFAULT_TOPIC_PAGE_SIZE,
             topic_scroll: UniformListScrollHandle::new(),

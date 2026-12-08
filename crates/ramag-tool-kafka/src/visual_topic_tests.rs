@@ -88,6 +88,16 @@ fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppCont
         let scrollbar = visual_cx.debug_bounds("kafka-topic-v-scrollbar");
         let detail = visual_cx.debug_bounds("kafka-topic-detail");
         let actions = visual_cx.debug_bounds("kafka-topic-actions");
+        let partitions = visual_cx.debug_bounds("kafka-partition-scroll");
+        let partition_scrollbar = visual_cx.debug_bounds("kafka-partition-v-scrollbar");
+        assert!(
+            partitions.zip(partition_scrollbar).is_some_and(|(content, gutter)| {
+                content.size.height > px(0.0)
+                    && content.right() <= gutter.origin.x
+                    && gutter.size.width == px(crate::KAFKA_TOPIC_SCROLLBAR_WIDTH)
+            }),
+            "Partition 内容必须与滚动条独立布局"
+        );
         assert!(
             topics.is_some()
                 && header.is_some()
@@ -266,4 +276,110 @@ fn kafka_topic_partition_browse_preserves_message_context(cx: &mut TestAppContex
     assert!(state.4, "切换 Partition 后应清理旧消息页");
     assert!(state.5, "切换 Partition 后应清理旧消息选择");
     assert!(state.6, "切换 Partition 时不应自动启动消息读取");
+}
+
+#[gpui_kit::test]
+fn kafka_topic_browsing_preserves_draft_and_selection_across_feedback(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let cluster = KafkaClusterConfig::new("Topic browsing", vec!["127.0.0.1:19092".into()]);
+    let service = Arc::new(KafkaService::new(
+        Arc::new(FakeKafkaDriver),
+        Arc::new(FakeStorage {
+            cluster: cluster.clone(),
+        }),
+    ));
+    let mut entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| KafkaView::new(service, window, cx));
+        entity = Some(view.clone());
+        let host = cx.new(|_| KafkaTopicTestHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    assert!(entity.is_some(), "Kafka Topic fixture");
+    let Some(view) = entity else {
+        return;
+    };
+    cx.simulate_resize(size(px(1440.0), px(900.0)));
+    cx.run_until_parked();
+    for theme in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        cx.update(|_, app| ramag_ui::apply_theme(theme, app));
+        cx.update(|window, app| {
+            view.update(app, |view, cx| {
+                view.clusters = vec![cluster.clone()];
+                view.selected_cluster_id = Some(cluster.id.clone());
+                view.section = KafkaSection::Topics;
+                view.loading_clusters = false;
+                view.loading_runtime = false;
+                view.topics.clear();
+                view.topics_loaded = false;
+                view.selected_topic = None;
+                view.runtime_error = None;
+                view.notice = None;
+                view.topic_create_expanded = false;
+                view.read_only = KafkaReadOnlyState::ReadOnly;
+                view.topic_search
+                    .update(cx, |input, cx| input.set_value("", window, cx));
+                view.topic_create_name
+                    .update(cx, |input, cx| input.set_value("retained-draft", window, cx));
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topics-unavailable").is_some());
+        click(cx, "kafka-topic-create-toggle");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topic-create-form").is_none());
+
+        view.update(cx, |view, cx| {
+            view.topics_loaded = true;
+            view.read_only = KafkaReadOnlyState::ReadWrite;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topics-empty").is_some());
+        click(cx, "kafka-topic-create-toggle");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topic-create-form").is_some());
+        click(cx, "kafka-topic-create-toggle");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topic-create-form").is_none());
+        assert!(view.read_with(cx, |view, cx| {
+            view.topic_create_name.read(cx).value() == "retained-draft"
+        }));
+
+        cx.update(|window, app| {
+            view.update(app, |view, cx| {
+                view.topics = vec![KafkaTopic {
+                    name: "events".into(),
+                    internal: false,
+                    partitions: Vec::new(),
+                }];
+                view.selected_topic = Some("events".into());
+                view.topic_search
+                    .update(cx, |input, cx| input.set_value("different", window, cx));
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topics-no-match").is_some());
+        assert!(cx.debug_bounds("kafka-topic-selection-filtered").is_some());
+        assert!(cx.debug_bounds("kafka-topic-partitions-empty").is_some());
+        assert!(view.read_with(cx, |view, _| {
+            view.selected_topic.as_deref() == Some("events")
+        }));
+
+        cx.update(|window, app| {
+            view.update(app, |view, cx| {
+                view.topic_search
+                    .update(cx, |input, cx| input.set_value("", window, cx));
+                view.runtime_error = Some("模拟元数据同步失败".into());
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topic-row-events").is_some());
+        assert!(cx.debug_bounds("kafka-topic-retry").is_some());
+        assert!(cx.debug_bounds("kafka-topic-runtime-error-scroll").is_some());
+        assert!(cx.debug_bounds("kafka-topic-selection-filtered").is_none());
+    }
 }
