@@ -167,6 +167,7 @@ pub(super) fn message_state_hint(
         .overflow_y_scroll()
         .child(
             pulse_status_notice_with_label(status, label, message, cx)
+                .id("kafka-message-state-notice")
                 .role(Role::Status)
                 .aria_label(format!("{label}：{message}"))
                 .flex_none()
