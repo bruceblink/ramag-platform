@@ -335,9 +335,7 @@ fn consumer_group_failed_refresh_retains_snapshot_and_blocks_offset_reset(cx: &m
     let cluster = KafkaClusterConfig::new("Group recovery", vec!["127.0.0.1:19092".into()]);
     let fail = Arc::new(AtomicBool::new(false));
     let service = Arc::new(KafkaService::new(
-        Arc::new(RefreshableGroupDriver {
-            fail: fail.clone(),
-        }),
+        Arc::new(RefreshableGroupDriver { fail: fail.clone() }),
         Arc::new(FakeStorage {
             cluster: cluster.clone(),
         }),
@@ -378,14 +376,20 @@ fn consumer_group_failed_refresh_retains_snapshot_and_blocks_offset_reset(cx: &m
         });
         fail.store(false, Ordering::Release);
         cx.run_until_parked();
-        assert!(cx.debug_bounds("kafka-consumer-group-unavailable").is_some());
+        assert!(
+            cx.debug_bounds("kafka-consumer-group-unavailable")
+                .is_some()
+        );
         click(cx, "kafka-consumer-groups-refresh");
         cx.run_until_parked();
         assert!(view.read_with(cx, |view, _| {
             view.consumer_groups_loaded
                 && view.selected_consumer_group.as_deref() == Some("ramag.integration.consumer")
         }));
-        assert!(cx.debug_bounds("kafka-consumer-group-lag-summary").is_some());
+        assert!(
+            cx.debug_bounds("kafka-consumer-group-lag-summary")
+                .is_some()
+        );
 
         fail.store(true, Ordering::Release);
         click(cx, "kafka-consumer-groups-refresh");

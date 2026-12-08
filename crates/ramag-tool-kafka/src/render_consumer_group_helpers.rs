@@ -223,13 +223,15 @@ mod tests {
         let offsets = [Some(0), None, Some(-1), Some(i64::MAX), Some(i64::MAX)]
             .into_iter()
             .enumerate()
-            .map(|(index, lag)| ramag_domain::entities::KafkaConsumerGroupOffset {
-                topic: format!("events-{index}"),
-                partition: 0,
-                committed_offset: None,
-                end_offset: None,
-                lag,
-            })
+            .map(
+                |(index, lag)| ramag_domain::entities::KafkaConsumerGroupOffset {
+                    topic: format!("events-{index}"),
+                    partition: 0,
+                    committed_offset: None,
+                    end_offset: None,
+                    lag,
+                },
+            )
             .collect::<Vec<_>>();
         assert_eq!(
             summarize_lag(&offsets),

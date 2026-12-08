@@ -248,9 +248,10 @@ impl KafkaView {
                                     .child("消费者组"),
                             )
                             .child(
-                                div().text_xs().text_color(theme.muted_foreground).child(
-                                    "浏览成员及 Lag 不提交消费位点；重置 Offset 需单独确认",
-                                ),
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child("浏览成员及 Lag 不提交消费位点；重置 Offset 需单独确认"),
                             ),
                     )
                     .child(
