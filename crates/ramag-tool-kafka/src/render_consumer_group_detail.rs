@@ -102,8 +102,7 @@ impl KafkaView {
                     .text_color(theme.warning)
                     .child(format!(
                         "仅展示前 {} / {} 条 Offset；Lag 汇总基于全部已读取条目",
-                        MAX_VISIBLE_GROUP_OFFSETS,
-                        offset_count
+                        MAX_VISIBLE_GROUP_OFFSETS, offset_count
                     )),
             );
         }
