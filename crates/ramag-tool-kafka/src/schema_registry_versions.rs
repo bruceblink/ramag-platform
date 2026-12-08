@@ -173,6 +173,8 @@ impl KafkaView {
         self.loading_schema_version = true;
         self.schema_version_error = None;
         self.schema_version_detail = None;
+        self.schema_version_detail_scroll
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
         cx.spawn_in(window, async move |this, cx| {
             let result = service
                 .get_schema_version_with_cancel(&config, &subject, version, cancelled)

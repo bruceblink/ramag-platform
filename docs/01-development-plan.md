@@ -2239,8 +2239,18 @@ Lag 汇总基于全部已读取 Offset，使用宽整数累加非负有效值，
 新增双主题实际模拟读取失败与恢复、筛选保留、陈旧快照管理保护、Lag 边界及滚动条回归；
 保留现有重置确认、复制和消息定位测试。
 验证：`cargo test --locked -p ramag-tool-kafka --lib -- --test-threads=1` 和 Desktop CI。
-当前待 CI；真实 Kafka 服务、原生专项截图和系统辅助功能树仍待验收。
-后续切片：Schema Registry、Connect、ksqlDB、ACL 和配置界面，
+[Desktop CI #48073658123](https://github.com/bruceblink/ramag-platform/actions/runs/48073658123)
+三平台 PR 质量门禁通过；Linux/macOS 日志确认复制、刷新失败恢复、Lag 汇总边界、Offset 保护及布局回归通过。
+PR #12 经 Rebase 合并至 `d6bd3e56`。真实 Kafka 服务、原生专项截图和系统辅助功能树仍待验收。
+
+第五切片（KUI-5）：Schema Registry 主从工作区。区分未配置、尚未读取、读取中、成功空列表、无匹配和失败；
+同一集群刷新失败保留 Subject 和已选版本详情并标记非最新，成功刷新仅在已选 Subject 不再存在时清除详情。
+刷新列表不隐式重读版本内容；再次选择 Subject 仍按原有有界读取契约查询版本。
+按可用宽度分配列表和详情，Schema 正文独立滚动条，限制长错误区域并提供重读当前版本的入口。
+保留只读契约、请求代次和配置切换清理。新增双主题模拟刷新失败、恢复、空列表、筛选保留以及窗口宽度回归。
+验证：`cargo test --locked -p ramag-tool-kafka --lib -- --test-threads=1` 和 Desktop CI。
+当前待 CI；真实 Registry 服务、原生专项截图和系统辅助功能树仍待验收。
+后续切片：Connect、ksqlDB、ACL 和配置界面，
 最后整体视觉与交互验收；不改变现有业务接口。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
