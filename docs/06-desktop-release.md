@@ -186,11 +186,13 @@ Desktop Release 收到 v* 标签或手动输入的标签
   → 发布四个完整安装包及可用的差分包
 ```
 
-Desktop CI 对拉取请求及 main 的代码变更执行同一质量门禁。共享源码检查先执行格式和源码规范检查；三个平台再执行严格 Clippy 全目标检查、可选 UI profiler 编译检查、平台测试及适用的原生窗口冒烟测试。Linux 每次运行 7 项平台无关的 profiler 合成数据与纯逻辑测试；macOS 和 Windows 在手动完整验收（包括打包）中补跑同一专项测试。普通 PR 和 main 不在这两个平台重复执行 profiler 测试。Clippy 已包含相同目标的类型检查，不再单独重复执行 `cargo check-all`。Linux 和 macOS 保留完整工作区测试，并优先复用工作区测试构建的 `target/debug/examples/ui-preview` 进行原生窗口冒烟测试；只有该程序未生成时才单独编译。Windows 保留独立 MSVC 验证，将原四个专项测试目标合并为一次 Cargo 调用（同时覆盖 ramag-app 的库测试），避免反复解析不同依赖特性组合。三个平台均保留独立的隔离系统凭据存储测试。
+Desktop CI 对拉取请求及 main 的代码变更执行统一的质量门禁。共享源码检查只运行一次格式、源码尺寸与日志规范检查；随后同一 matrix 任务在 Linux、macOS 和 Windows 上使用相同的严格 Clippy 全目标命令与完整 workspace 测试命令（含默认文档测试），不再按平台选择不同测试范围。三个平台保留各自的原生工具链准备与隔离系统凭据存储测试。Clippy 已包含同一工作区和目标的类型检查，不重复运行 `cargo check-all`。原 Windows 专项测试已纳入完整工作区，不再单独编译。Windows 源码尺寸检查与共享检查重复，不再运行第二次。
+
+可选 UI profiler 的编译与 7 项专项测试、原生窗口启动冒烟测试、平台打包脚本验证统一在手动完整验收中执行。普通 PR 和 main push 不再额外触发这些任务；工作区测试仍包含默认测试目标与普通 examples 的构建。手动验收复用当次工作区测试构建的 `ui-preview`，不存在时才补充编译；Linux 使用 Xvfb，macOS 和 Windows 使用各自原生窗口。Windows 新增预览启动检查须取得实际 Runner 证据。修改可选特性、原生窗口启动或打包脚本时，应手动执行完整验收。
 
 仅当在 main 手动触发 Desktop CI 并明确启用 `build_packages` 时，各平台在质量检查成功后打包、验证并上传产物，保留 14 天。普通质量运行与打包运行使用不同并发组；普通提交不会取消正式打包任务。发布 profile、原有安装包结构、SHA-256、标签和发布权限不变。
 
-CI 使用固定提交的 `Swatinem/rust-cache` 缓存外部 Rust 依赖及其编译中间产物，按平台、实际 Rust 工具链和 Cargo 配置、依赖状态区分。成功的 main 普通质量任务与同仓库 PR 可保存缓存；PR 缓存由 GitHub 限定在该 PR 的合并引用范围，不会覆盖 main 缓存。外部 fork PR 和打包任务只恢复缓存；失败任务不保存缓存。开发及测试 profile 在 CI 中关闭调试符号和增量编译，避免跨 Runner 转移大型中间状态。正式 release profile 不变。首次迁移为冷缓存，不能用首次耗时或历史结果声称优化已达标。2026-12-08 的首次迁移运行 #48076910264 在三个平台均未命中缓存：macOS 21m46s、Windows 17m57s、Linux 13m57s。macOS 工作区测试编译 7m27s、随后原生冒烟入口重复编译 2m20s；Windows 四条专项测试命令的合计步骤耗时 7m00s。以同一任务范围的后续冷、热缓存运行验证新策略；专项测试调度变更与编译缓存收益分别统计。
+CI 使用固定提交的 `Swatinem/rust-cache` 缓存外部 Rust 依赖及其编译中间产物，按平台、实际 Rust 工具链和 Cargo 配置、依赖状态区分。成功的 main 普通质量任务与同仓库 PR 可保存缓存；PR 缓存由 GitHub 限定在该 PR 的合并引用范围，不会覆盖 main 缓存。外部 fork PR 和打包任务只恢复缓存；失败任务不保存缓存。开发及测试 profile 在 CI 中关闭调试符号和增量编译，避免跨 Runner 转移大型中间状态。正式 release profile 不变。首次迁移为冷缓存，不能用首次耗时或历史结果声称优化已达标。2026-12-08 的首次迁移运行 #48076910264 在三个平台均未命中缓存：macOS 21m46s、Windows 17m57s、Linux 13m57s。macOS 工作区测试编译 7m27s、随后原生冒烟入口重复编译 2m20s；Windows 四条专项测试命令的合计步骤耗时 7m00s。后续矩阵使用相同的三平台工作区测试范围，统一调整专项验收触发条件；旧平台耗时不可直接当作同等工作量的对比。矩阵显式保留原有缓存前缀，避免因 job 重命名而清空缓存。以相同质量范围的冷、热缓存运行分别记录耗时与缓存传输。
 
 Desktop Release 从同一仓库查找 `main` 上目标提交的成功 CI。只有同一次运行包含有效的三平台产物，才会下载并核验。发布任务在 `desktop-release` 环境中运行，拥有读取 Actions 和发布 Release 的权限。发布阶段复用安装包，编译只在 CI 执行。
 
@@ -206,7 +208,7 @@ Desktop Release 从同一仓库查找 `main` 上目标提交的成功 CI。只�
 Actions → Desktop CI → Run workflow → main
 ```
 
-推送 `main` 或使用默认手动参数只执行质量门禁，不创建安装包。需要安装包时，在当前 `main` 提交上手动勾选 `build_packages` 后运行。一次成功的打包运行包含以下三份产物：
+推送 `main` 只执行日常质量门禁；默认手动运行额外执行完整专项验收，但不创建安装包。需要安装包时，在当前 `main` 提交上手动勾选 `build_packages` 后运行。一次成功的打包运行包含以下三份产物：
 
 - Windows Artifact：安装器、平台 SHA-256。
 - macOS Artifact：ARM64 DMG、平台 SHA-256。

@@ -77,11 +77,24 @@ jobs:
           cargo fmt-check
           make size-check log-check
 
-  linux-quality:
-    name: Linux x86_64 quality gates
+  platform-quality:
+    name: ${{ matrix.name }}
     needs: source-quality
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64 quality gates
+            runner: ubuntu-24.04
+            cache-key: linux-quality
+          - name: macOS quality gates
+            runner: macos-15
+            cache-key: macos-quality
+          - name: Windows x64 quality gates
+            runner: windows-2025
+            cache-key: windows-quality
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,6 +102,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -126,110 +140,7 @@ jobs:
           desktop-file-validate scripts/linux/com.ramag.Ramag.desktop
 
       - name: Install Rust stable toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          toolchain="$(
-            awk -F '"' '/^[[:space:]]*channel[[:space:]]*=/ { print $2; exit }' \
-              rust-toolchain.toml
-          )"
-          [[ -n "$toolchain" ]]
-          rustup toolchain install "$toolchain" --profile minimal \
-            --component clippy --component rustfmt
-          rustup target add --toolchain "$toolchain" x86_64-unknown-linux-gnu
-          rustup run "$toolchain" rustc -Vv
-          uname -m
-
-      - name: Restore lean Cargo dependency and build cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: ramag-quality-v3
-          workspaces: ". -> target"
-          cache-bin: "false"
-          cache-workspace-crates: "false"
-          # Successful same-repository PR jobs may seed their own merge-ref cache.
-          # Fork PRs and packaging runs restore only; main retains its own cache.
-          save-if: >-
-            ${{ (github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages))
-            || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
-
-      - name: Validate Linux packaging logic
-        run: |
-          shellcheck -x scripts/package-linux.sh scripts/linux/*.sh
-          shellcheck scripts/generate-update-deltas.sh scripts/test-update-deltas.sh
-          make linux-package-test
-          bash scripts/test-update-deltas.sh
-
-      # Clippy already type-checks the same locked workspace and all targets.
-      - name: Lint and check all targets
-        run: cargo clippy-all
-
-      - name: Check opt-in UI profiler
-        run: cargo check --locked -p ramag-bin --features ui-profiling --examples
-
-      - name: Test opt-in UI profiler
-        run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
-
-      - name: Test workspace
-        run: cargo test-all
-
-      - name: Test Linux system credential store
-        shell: bash
-        run: |
-          set -euo pipefail
-          dbus-run-session -- bash -euo pipefail -c '
-            keyring_password="$(head -c 32 /dev/urandom | base64 -w0)"
-            printf "%s\n" "$keyring_password" |
-              gnome-keyring-daemon --components=secrets --daemonize --unlock
-            unset keyring_password
-            cargo test --locked -p ramag-infra-storage --lib \
-              keyring::tests::system_credential_store_round_trips_isolated_master_key \
-              -- --ignored --exact --test-threads=1
-          '
-
-      # Prefer the example already built by cargo test --workspace.
-      - name: Smoke test Linux native window
-        timeout-minutes: 5
-        shell: bash
-        run: |
-          set -euo pipefail
-          binary=target/debug/examples/ui-preview
-          if [[ ! -x "$binary" ]]; then
-            echo "::notice::Workspace test did not produce ui-preview; building fallback."
-            cargo build --locked -p ramag-bin --example ui-preview
-          fi
-          bash scripts/linux/smoke-ui.sh "$binary"
-
-      - name: Build verified Linux packages
-        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
-        run: make linux-package
-
-      - name: Upload verified Linux packages
-        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: ramag-linux-${{ github.sha }}
-          path: |
-            target/linux-dist/Ramag-*-linux-amd64.deb
-            target/linux-dist/Ramag-*-linux-x86_64.AppImage
-            target/linux-dist/SHA256SUMS.txt
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-          overwrite: true
-
-  macos-quality:
-    name: macOS quality gates
-    needs: source-quality
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install Rust stable toolchain
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
@@ -241,93 +152,10 @@ jobs:
           rustup toolchain install "$toolchain" --profile minimal \
             --component clippy --component rustfmt
           rustup run "$toolchain" rustc -Vv
-          sw_vers
           uname -m
-          jq --version
-
-      - name: Restore lean Cargo dependency and build cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: ramag-quality-v3
-          workspaces: ". -> target"
-          cache-bin: "false"
-          cache-workspace-crates: "false"
-          # Successful same-repository PR jobs may seed their own merge-ref cache.
-          # Fork PRs and packaging runs restore only; main retains its own cache.
-          save-if: >-
-            ${{ (github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages))
-            || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
-
-      - name: Validate macOS packaging logic
-        run: make mac-package-test
-
-      # Clippy already type-checks the same locked workspace and all targets.
-      - name: Lint and check all targets
-        run: cargo clippy-all
-
-      - name: Check opt-in UI profiler
-        run: cargo check --locked -p ramag-bin --features ui-profiling --examples
-
-      - name: Test workspace
-        run: cargo test-all
-
-      - name: Test macOS system credential store
-        run: >-
-          cargo test --locked -p ramag-infra-storage --lib
-          keyring::tests::system_credential_store_round_trips_isolated_master_key
-          -- --ignored --exact --test-threads=1
-
-      # cargo test --workspace builds ordinary examples as well. Reuse the
-      # current job's executable rather than resolving a second feature graph.
-      - name: Smoke test macOS native window
-        timeout-minutes: 5
-        shell: bash
-        run: |
-          set -euo pipefail
-          binary=target/debug/examples/ui-preview
-          if [[ ! -x "$binary" ]]; then
-            echo "::notice::Workspace test did not produce ui-preview; building fallback."
-            cargo build --locked -p ramag-bin --example ui-preview
-          fi
-          [[ -x "$binary" ]]
-          "$binary" --smoke home dark 1440 900
-
-      # Linux runs these platform-independent synthetic profiler tests on every
-      # code change. Keep native feature compilation above and exercise this
-      # test configuration on macOS/Windows in explicit full validation runs.
-      - name: Test opt-in UI profiler (manual validation)
-        if: github.event_name == 'workflow_dispatch'
-        run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
-
-      - name: Build verified macOS package
-        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
-        run: make mac-package
-
-      - name: Upload verified macOS package
-        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: ramag-macos-${{ github.sha }}
-          path: |
-            target/macos-dist/Ramag-*-macos-arm64.dmg
-            target/macos-dist/SHA256SUMS.txt
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-          overwrite: true
-
-  windows-quality:
-    name: Windows x64 quality gates
-    needs: source-quality
-    runs-on: windows-2025
-    timeout-minutes: 120
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
 
       - name: Activate Windows MSVC environment
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           . ./scripts/windows/enable-msvc-toolchain.ps1
@@ -339,6 +167,7 @@ jobs:
           }
 
       - name: Verify Windows MSVC tools
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           . ./scripts/windows/msvc-toolchain.ps1
@@ -377,6 +206,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ramag-quality-v3
+          # Preserve the previous per-platform prefix after moving to a matrix.
+          shared-key: ${{ matrix.cache-key }}
           workspaces: ". -> target"
           cache-bin: "false"
           cache-workspace-crates: "false"
@@ -386,7 +217,114 @@ jobs:
             ${{ (github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages))
             || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
+      # All three platforms use the same Cargo targets, test scope, and order.
+      # Do not repeat cargo check: strict Clippy already type-checks all targets.
+      - name: Lint and check all targets
+        run: cargo clippy-all
+
+      - name: Test workspace
+        run: cargo test-all
+
+      - name: Test Linux system credential store
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dbus-run-session -- bash -euo pipefail -c '
+            keyring_password="$(head -c 32 /dev/urandom | base64 -w0)"
+            printf "%s\n" "$keyring_password" |
+              gnome-keyring-daemon --components=secrets --daemonize --unlock
+            unset keyring_password
+            cargo test --locked -p ramag-infra-storage --lib \
+              keyring::tests::system_credential_store_round_trips_isolated_master_key \
+              -- --ignored --exact --test-threads=1
+          '
+
+      - name: Test macOS system credential store
+        if: runner.os == 'macOS'
+        run: >-
+          cargo test --locked -p ramag-infra-storage --lib
+          keyring::tests::system_credential_store_round_trips_isolated_master_key
+          -- --ignored --exact --test-threads=1
+
+      - name: Test Windows isolated system credential store
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: >-
+          cargo test --locked -p ramag-infra-storage --lib
+          keyring::tests::system_credential_store_round_trips_isolated_master_key
+          -- --ignored --exact --test-threads=1
+
+      # Optional features and native-window launch are full/manual acceptance
+      # tasks, not additional compilation gates on every ordinary code push.
+      # This policy is identical on Linux, macOS, and Windows.
+      - name: Check opt-in UI profiler
+        if: github.event_name == 'workflow_dispatch'
+        run: cargo check --locked -p ramag-bin --features ui-profiling --examples
+
+      - name: Test opt-in UI profiler
+        if: github.event_name == 'workflow_dispatch'
+        run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
+
+      - name: Smoke test Linux native window
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=target/debug/examples/ui-preview
+          if [[ ! -x "$binary" ]]; then
+            echo "::notice::Workspace test did not produce ui-preview; building fallback."
+            cargo build --locked -p ramag-bin --example ui-preview
+          fi
+          bash scripts/linux/smoke-ui.sh "$binary"
+
+      - name: Smoke test macOS native window
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=target/debug/examples/ui-preview
+          if [[ ! -x "$binary" ]]; then
+            echo "::notice::Workspace test did not produce ui-preview; building fallback."
+            cargo build --locked -p ramag-bin --example ui-preview
+          fi
+          [[ -x "$binary" ]]
+          "$binary" --smoke home dark 1440 900
+
+      - name: Smoke test Windows native window
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $binary = "./target/$($env:CARGO_BUILD_TARGET)/debug/examples/ui-preview.exe"
+          if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
+            Write-Host "::notice::Workspace test did not produce ui-preview; building fallback."
+            cargo build --locked -p ramag-bin --example ui-preview
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
+            throw "UI smoke executable is missing: $binary"
+          }
+          $process = Start-Process -FilePath $binary -ArgumentList @("--smoke", "home", "dark", "1440", "900") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: Validate Linux packaging logic
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
+        run: |
+          shellcheck -x scripts/package-linux.sh scripts/linux/*.sh
+          shellcheck scripts/generate-update-deltas.sh scripts/test-update-deltas.sh
+          make linux-package-test
+          bash scripts/test-update-deltas.sh
+
+      - name: Validate macOS packaging logic
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
+        run: make mac-package-test
+
       - name: Validate Windows packaging logic
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
         shell: pwsh
         run: |
           Import-Module Pester -MinimumVersion 5.0 -ErrorAction Stop
@@ -398,49 +336,48 @@ jobs:
           $PesterConfig.Run.Exit = $true
           Invoke-Pester -Configuration $PesterConfig
 
-      # Keep the Windows-specific source size script as a platform regression.
-      - name: Lint and check all targets
-        shell: pwsh
-        run: |
-          ./scripts/windows/check-source-size.ps1
-          cargo clippy-all
+      - name: Build verified Linux packages
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'Linux'
+        run: make linux-package
 
-      - name: Check opt-in UI profiler
-        shell: pwsh
-        run: cargo check --locked -p ramag-bin --features ui-profiling --examples
+      - name: Upload verified Linux packages
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'Linux'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ramag-linux-${{ github.sha }}
+          path: |
+            target/linux-dist/Ramag-*-linux-amd64.deb
+            target/linux-dist/Ramag-*-linux-x86_64.AppImage
+            target/linux-dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
 
-      # One Cargo invocation unifies dependency features across all selected
-      # packages. Keep the original four test targets; also run ramag-app's
-      # library tests because --lib applies to the selected library packages.
-      - name: Test Windows platform packages
-        shell: pwsh
-        run: >-
-          cargo test --locked
-          -p ramag-app -p ramag-bin -p ramag-infra-git -p ramag-infra-ssh
-          --lib --bin ramag --test plugin_process -- --test-threads=1
+      - name: Build verified macOS package
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'macOS'
+        run: make mac-package
 
-      - name: Test Windows isolated system credential store
-        shell: pwsh
-        run: >-
-          cargo test --locked -p ramag-infra-storage --lib
-          keyring::tests::system_credential_store_round_trips_isolated_master_key
-          -- --ignored --exact --test-threads=1
-
-      # Linux runs these platform-independent synthetic profiler tests on every
-      # code change. Keep native feature compilation above and exercise this
-      # test configuration on macOS/Windows in explicit full validation runs.
-      - name: Test opt-in UI profiler (manual validation)
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
+      - name: Upload verified macOS package
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'macOS'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ramag-macos-${{ github.sha }}
+          path: |
+            target/macos-dist/Ramag-*-macos-arm64.dmg
+            target/macos-dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
 
       - name: Build, package, and smoke test Windows
-        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/package-windows.ps1 -SmokeTest
 
       - name: Upload verified Windows package
-        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'Windows'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ramag-windows-${{ github.sha }}
