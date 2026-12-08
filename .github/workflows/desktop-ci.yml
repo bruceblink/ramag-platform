@@ -147,9 +147,11 @@ jobs:
           workspaces: ". -> target"
           cache-bin: "false"
           cache-workspace-crates: "false"
-          # Release builds may restore the quality cache but must not fill it
-          # with release-profile binaries. Only successful main quality runs save.
-          save-if: ${{ github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages) }}
+          # Successful same-repository PR jobs may seed their own merge-ref cache.
+          # Fork PRs and packaging runs restore only; main retains its own cache.
+          save-if: >-
+            ${{ (github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages))
+            || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
       - name: Validate Linux packaging logic
         run: |
@@ -185,13 +187,18 @@ jobs:
               -- --ignored --exact --test-threads=1
           '
 
-      - name: Build Linux window smoke executable
-        run: cargo build --locked -p ramag-bin --example ui-preview
-
+      # Prefer the example already built by cargo test --workspace.
       - name: Smoke test Linux native window
-        timeout-minutes: 2
+        timeout-minutes: 5
         shell: bash
-        run: bash scripts/linux/smoke-ui.sh
+        run: |
+          set -euo pipefail
+          binary=target/debug/examples/ui-preview
+          if [[ ! -x "$binary" ]]; then
+            echo "::notice::Workspace test did not produce ui-preview; building fallback."
+            cargo build --locked -p ramag-bin --example ui-preview
+          fi
+          bash scripts/linux/smoke-ui.sh "$binary"
 
       - name: Build verified Linux packages
         if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
@@ -245,9 +252,11 @@ jobs:
           workspaces: ". -> target"
           cache-bin: "false"
           cache-workspace-crates: "false"
-          # Release builds may restore the quality cache but must not fill it
-          # with release-profile binaries. Only successful main quality runs save.
-          save-if: ${{ github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages) }}
+          # Successful same-repository PR jobs may seed their own merge-ref cache.
+          # Fork PRs and packaging runs restore only; main retains its own cache.
+          save-if: >-
+            ${{ (github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages))
+            || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
       - name: Validate macOS packaging logic
         run: make mac-package-test
@@ -259,9 +268,6 @@ jobs:
       - name: Check opt-in UI profiler
         run: cargo check --locked -p ramag-bin --features ui-profiling --examples
 
-      - name: Test opt-in UI profiler
-        run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
-
       - name: Test workspace
         run: cargo test-all
 
@@ -271,8 +277,27 @@ jobs:
           keyring::tests::system_credential_store_round_trips_isolated_master_key
           -- --ignored --exact --test-threads=1
 
+      # cargo test --workspace builds ordinary examples as well. Reuse the
+      # current job's executable rather than resolving a second feature graph.
       - name: Smoke test macOS native window
-        run: cargo run --locked -p ramag-bin --example ui-preview -- --smoke home dark 1440 900
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=target/debug/examples/ui-preview
+          if [[ ! -x "$binary" ]]; then
+            echo "::notice::Workspace test did not produce ui-preview; building fallback."
+            cargo build --locked -p ramag-bin --example ui-preview
+          fi
+          [[ -x "$binary" ]]
+          "$binary" --smoke home dark 1440 900
+
+      # Linux runs these platform-independent synthetic profiler tests on every
+      # code change. Keep native feature compilation above and exercise this
+      # test configuration on macOS/Windows in explicit full validation runs.
+      - name: Test opt-in UI profiler (manual validation)
+        if: github.event_name == 'workflow_dispatch'
+        run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
 
       - name: Build verified macOS package
         if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
@@ -355,9 +380,11 @@ jobs:
           workspaces: ". -> target"
           cache-bin: "false"
           cache-workspace-crates: "false"
-          # Release builds may restore the quality cache but must not fill it
-          # with release-profile binaries. Only successful main quality runs save.
-          save-if: ${{ github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages) }}
+          # Successful same-repository PR jobs may seed their own merge-ref cache.
+          # Fork PRs and packaging runs restore only; main retains its own cache.
+          save-if: >-
+            ${{ (github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.build_packages))
+            || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
       - name: Validate Windows packaging logic
         shell: pwsh
@@ -382,20 +409,15 @@ jobs:
         shell: pwsh
         run: cargo check --locked -p ramag-bin --features ui-profiling --examples
 
-      - name: Test opt-in UI profiler
-        shell: pwsh
-        run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
-
-      # Linux and macOS run the complete workspace suite. Windows runs focused
-      # package tests because the all-platform suite has already covered the
-      # shared code, while these tests exercise Windows process and path code.
+      # One Cargo invocation unifies dependency features across all selected
+      # packages. Keep the original four test targets; also run ramag-app's
+      # library tests because --lib applies to the selected library packages.
       - name: Test Windows platform packages
         shell: pwsh
-        run: |
-          cargo test --locked -p ramag-app --test plugin_process -- --test-threads=1
-          cargo test --locked -p ramag-bin --bin ramag -- --test-threads=1
-          cargo test --locked -p ramag-infra-git --lib -- --test-threads=1
-          cargo test --locked -p ramag-infra-ssh --lib -- --test-threads=1
+        run: >-
+          cargo test --locked
+          -p ramag-app -p ramag-bin -p ramag-infra-git -p ramag-infra-ssh
+          --lib --bin ramag --test plugin_process -- --test-threads=1
 
       - name: Test Windows isolated system credential store
         shell: pwsh
@@ -403,6 +425,14 @@ jobs:
           cargo test --locked -p ramag-infra-storage --lib
           keyring::tests::system_credential_store_round_trips_isolated_master_key
           -- --ignored --exact --test-threads=1
+
+      # Linux runs these platform-independent synthetic profiler tests on every
+      # code change. Keep native feature compilation above and exercise this
+      # test configuration on macOS/Windows in explicit full validation runs.
+      - name: Test opt-in UI profiler (manual validation)
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: cargo test --locked -p ramag-ui --features ui-profiling --lib profiling::tests -- --test-threads=1
 
       - name: Build, package, and smoke test Windows
         if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main'
