@@ -205,8 +205,9 @@ fn kafka_cluster_refresh_error_preserves_local_rows_and_retry(cx: &mut TestAppCo
         let host = cx.new(|_| KafkaRetryTestHost { view });
         gpui_kit::component::Root::new(host, window, cx)
     });
+    assert!(entity.is_some(), "Kafka sidebar fixture");
     let Some(view) = entity else {
-        panic!("Kafka sidebar fixture");
+        return;
     };
     cx.simulate_resize(size(px(1440.0), px(900.0)));
     cx.run_until_parked();
@@ -219,10 +220,26 @@ fn kafka_cluster_refresh_error_preserves_local_rows_and_retry(cx: &mut TestAppCo
         cx.notify();
     });
     cx.run_until_parked();
-    let viewport = cx.debug_bounds("kafka-cluster-error-scroll").unwrap();
-    let notice = cx.debug_bounds("kafka-cluster-error-notice").unwrap();
-    let row = cx.debug_bounds("kafka-cluster-row").unwrap();
-    let retry = cx.debug_bounds("kafka-retry-clusters").unwrap();
+    let viewport = cx.debug_bounds("kafka-cluster-error-scroll");
+    assert!(viewport.is_some(), "Missing kafka-cluster-error-scroll");
+    let Some(viewport) = viewport else {
+        return;
+    };
+    let notice = cx.debug_bounds("kafka-cluster-error-notice");
+    assert!(notice.is_some(), "Missing kafka-cluster-error-notice");
+    let Some(notice) = notice else {
+        return;
+    };
+    let row = cx.debug_bounds("kafka-cluster-row");
+    assert!(row.is_some(), "Missing kafka-cluster-row");
+    let Some(row) = row else {
+        return;
+    };
+    let retry = cx.debug_bounds("kafka-retry-clusters");
+    assert!(retry.is_some(), "Missing kafka-retry-clusters");
+    let Some(retry) = retry else {
+        return;
+    };
     assert!(notice.size.height > viewport.size.height);
     assert!(viewport.bottom() <= row.origin.y);
     assert!(retry.bottom() <= viewport.origin.y);
@@ -235,7 +252,11 @@ fn kafka_cluster_refresh_error_preserves_local_rows_and_retry(cx: &mut TestAppCo
         ..Default::default()
     });
     cx.run_until_parked();
-    let scrolled = cx.debug_bounds("kafka-cluster-error-notice").unwrap();
+    let scrolled = cx.debug_bounds("kafka-cluster-error-notice");
+    assert!(scrolled.is_some(), "Missing kafka-cluster-error-notice");
+    let Some(scrolled) = scrolled else {
+        return;
+    };
     assert!(scrolled.origin.y < notice.origin.y);
     assert_eq!(cx.debug_bounds("kafka-cluster-row"), Some(row));
     assert_eq!(cx.debug_bounds("kafka-retry-clusters"), Some(retry));

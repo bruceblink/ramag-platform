@@ -295,8 +295,9 @@ fn overview_shortcuts_use_shared_navigation_with_partial_metadata(cx: &mut TestA
         let host = cx.new(|_| KafkaOverviewTestHost { view });
         gpui_kit::component::Root::new(host, window, cx)
     });
+    assert!(entity.is_some(), "Kafka overview fixture");
     let Some(view) = entity else {
-        panic!("Kafka overview fixture");
+        return;
     };
     cx.run_until_parked();
     for theme in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
