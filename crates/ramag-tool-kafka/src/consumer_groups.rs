@@ -20,7 +20,10 @@ impl KafkaView {
         cx: &mut Context<Self>,
         restart_metrics: bool,
     ) {
-        if self.loading_consumer_groups || self.selected_cluster_id.as_ref() != Some(&config.id) {
+        if self.loading_consumer_groups
+            || self.consumer_group_operation
+            || self.selected_cluster_id.as_ref() != Some(&config.id)
+        {
             return;
         }
         if restart_metrics {
@@ -49,25 +52,30 @@ impl KafkaView {
                 }
                 this.loading_consumer_groups = false;
                 this.consumer_group_cancelled = None;
-                this.consumer_groups_loaded = true;
                 match result {
                     Ok(groups) => {
+                        this.consumer_groups_loaded = true;
                         let selected = this.selected_consumer_group.clone().filter(|group_id| {
                             groups.iter().any(|group| &group.group_id == group_id)
                         });
                         let count = groups.len();
                         this.consumer_groups = groups;
-                        this.selected_consumer_group = selected.or_else(|| {
+                        let selected = selected.or_else(|| {
                             this.consumer_groups
                                 .first()
                                 .map(|group| group.group_id.clone())
                         });
+                        if this.selected_consumer_group != selected {
+                            this.reset_consumer_group_scrolls();
+                        }
+                        this.selected_consumer_group = selected;
                         this.consumer_group_error = None;
                         this.notice = Some((format!("已读取 {count} 个消费者组"), false));
                     }
                     Err(error) => {
-                        this.consumer_groups.clear();
-                        this.selected_consumer_group = None;
+                        // Retain the same-cluster snapshot for read-only inspection.
+                        // A failed refresh must never authorize offset writes.
+                        this.consumer_groups_loaded = false;
                         this.consumer_group_error = Some(error.user_message());
                         this.mark_runtime_failure("读取消费者组", &error);
                         this.notice =
@@ -93,12 +101,30 @@ impl KafkaView {
         }
     }
 
+    pub(super) fn reset_consumer_group_list_scroll(&self) {
+        self.consumer_group_scroll
+            .0
+            .borrow()
+            .base_handle
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+    }
+
+    pub(super) fn reset_consumer_group_scrolls(&self) {
+        self.reset_consumer_group_list_scroll();
+        self.consumer_group_detail_scroll
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+    }
+
     pub(super) fn select_consumer_group(&mut self, group_id: String, cx: &mut Context<Self>) {
         if self
             .consumer_groups
             .iter()
             .any(|group| group.group_id == group_id)
         {
+            if self.selected_consumer_group.as_ref() != Some(&group_id) {
+                self.consumer_group_detail_scroll
+                    .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+            }
             self.selected_consumer_group = Some(group_id);
             cx.notify();
         }
@@ -128,7 +154,7 @@ impl KafkaView {
         );
         set_value(&self.end_offset_input, "", window, cx);
         self.range_mode = KafkaRangeMode::Offset;
-        self.section = KafkaSection::Messages;
-        cx.notify();
+        self.message_mode = KafkaMessageMode::Browse;
+        self.navigate_to_section(KafkaSection::Messages, window, cx);
     }
 }

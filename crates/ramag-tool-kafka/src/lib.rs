@@ -316,6 +316,7 @@ pub struct KafkaView {
     message_horizontal_scroll: ScrollHandle,
     topic_partition_scroll: ScrollHandle,
     consumer_group_scroll: UniformListScrollHandle,
+    consumer_group_detail_scroll: ScrollHandle,
     acls: Vec<KafkaAcl>,
     selected_acl: Option<KafkaAcl>,
     acls_loaded: bool,
@@ -476,6 +477,7 @@ mod render_brokers;
 mod render_cluster_dialog;
 mod render_config;
 mod render_connect;
+mod render_consumer_group_detail;
 mod render_consumer_group_helpers;
 mod render_consumer_groups;
 mod render_main;

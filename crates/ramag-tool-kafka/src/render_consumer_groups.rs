@@ -1,7 +1,4 @@
 pub(super) use super::render_consumer_group_helpers::matching_consumer_group_indices;
-use super::render_consumer_group_helpers::{
-    consumer_member_row, consumer_offset_row, empty_group_message, group_metric,
-};
 use super::*;
 
 impl KafkaView {
@@ -11,7 +8,7 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let compact = f32::from(window.viewport_size().width) < 1080.0;
+        let compact = kafka_main_content_width(window) < 900.0;
         let query = value(&self.consumer_group_search, cx).to_lowercase();
         let visible_indices = matching_consumer_group_indices(&self.consumer_groups, &query);
         let selected_group = self.selected_consumer_group.as_ref().and_then(|group_id| {
@@ -19,72 +16,54 @@ impl KafkaView {
                 .iter()
                 .find(|group| &group.group_id == group_id)
         });
-        let list_body = if self.loading_runtime || self.loading_consumer_groups {
+        let loading = self.loading_runtime || self.loading_consumer_groups;
+        let initial_loading = loading && self.consumer_groups.is_empty();
+        let visible_count = visible_indices.len();
+        let selection_filtered = selected_group.is_some_and(|group| {
+            !query.is_empty() && !group.group_id.to_lowercase().contains(&query)
+        });
+        let list_body = if initial_loading {
             v_flex()
                 .id("kafka-consumer-group-loading")
                 .debug_selector(|| "kafka-consumer-group-loading".into())
-                .relative()
                 .flex_1()
+                .min_w_0()
                 .min_h_0()
                 .child(loading_transition(
                     skeleton_table(&theme, 6, &[Some(8.0), None, Some(88.0), Some(28.0)]),
                     "kafka-consumer-group-loading-transition",
                 ))
-                .child(
-                    div()
-                        .id("kafka-consumer-group-v-scrollbar")
-                        .debug_selector(|| "kafka-consumer-group-v-scrollbar".into())
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .right_0()
-                        .w(px(16.0))
-                        .bg(theme.scrollbar)
-                        .child(
-                            Scrollbar::vertical(&self.consumer_group_scroll)
-                                .id("kafka-consumer-group-v-scrollbar-control")
-                                .mode(ScrollbarMode::Always),
-                        ),
-                )
-                .into_any_element()
-        } else if let Some(error) = &self.consumer_group_error {
-            v_flex()
-                .id("kafka-consumer-group-error")
-                .debug_selector(|| "kafka-consumer-group-error".into())
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .px(px(18.0))
-                .child(Icon::new(IconName::TriangleAlert).text_color(theme.danger))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_center()
-                        .text_color(theme.muted_foreground)
-                        .child(format!("读取失败：{error}")),
-                )
                 .into_any_element()
         } else if visible_indices.is_empty() {
-            v_flex()
-                .id("kafka-consumer-group-empty")
-                .debug_selector(|| "kafka-consumer-group-empty".into())
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .child(Icon::new(IconName::Network).text_color(theme.muted_foreground))
-                .child(div().text_xs().text_color(theme.muted_foreground).child(
-                    if self.consumer_groups.is_empty() {
-                        "当前集群没有消费者组"
-                    } else {
-                        "没有匹配的消费者组"
-                    },
-                ))
-                .into_any_element()
+            let (selector, label, message) = if !self.consumer_groups.is_empty() {
+                (
+                    "kafka-consumer-group-no-match",
+                    "无匹配消费者组",
+                    "清除筛选可恢复已有列表。",
+                )
+            } else if self.consumer_groups_loaded {
+                (
+                    "kafka-consumer-group-empty",
+                    "空列表",
+                    "本次读取未返回消费者组。",
+                )
+            } else {
+                (
+                    "kafka-consumer-group-unavailable",
+                    "尚无读取结果",
+                    "刷新消费者组以取得数据。",
+                )
+            };
+            super::render_message_workspace::message_state_hint(
+                selector,
+                ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                label,
+                message,
+                cx,
+            )
         } else {
-            let list = uniform_list(
-                "kafka-consumer-group-list",
+            uniform_list(
+                "kafka-consumer-group-rows",
                 visible_indices.len(),
                 cx.processor(move |this, range: Range<usize>, _window, cx| {
                     range
@@ -102,37 +81,28 @@ impl KafkaView {
                 }),
             )
             .track_scroll(&self.consumer_group_scroll)
-            .flex_1();
-            v_flex()
-                .id("kafka-consumer-group-list-scroll")
-                .debug_selector(|| "kafka-consumer-group-list-scroll".into())
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .child(list)
-                .child(
-                    div()
-                        .id("kafka-consumer-group-v-scrollbar")
-                        .debug_selector(|| "kafka-consumer-group-v-scrollbar".into())
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .right_0()
-                        .w(px(16.0))
-                        .bg(theme.scrollbar)
-                        .child(
-                            Scrollbar::vertical(&self.consumer_group_scroll)
-                                .id("kafka-consumer-group-v-scrollbar-control")
-                                .mode(ScrollbarMode::Always),
-                        ),
-                )
-                .into_any_element()
+            .w_full()
+            .min_w_0()
+            .min_h_0()
+            .flex_1()
+            .into_any_element()
         };
         let list_height = (f32::from(window.viewport_size().height) - 360.0).clamp(150.0, 230.0);
-        let group_summary = if self.loading_runtime || self.loading_consumer_groups {
+        let group_summary = if initial_loading {
             "正在读取消费者组…".into()
+        } else if loading {
+            "正在刷新；已有快照仅供浏览".into()
+        } else if self.consumer_group_error.is_some() {
+            format!("读取失败 · 保留 {} 个组", self.consumer_groups.len())
+        } else if self.consumer_groups_loaded {
+            format!(
+                "已读取 {} 个组 · 匹配 {visible_count} 个",
+                self.consumer_groups.len()
+            )
+        } else if !self.consumer_groups.is_empty() {
+            format!("已有 {} 个组 · 非最新快照", self.consumer_groups.len())
         } else {
-            format!("{} 个组", self.consumer_groups.len())
+            "尚未读取消费者组".into()
         };
         let list_panel = v_flex()
             .id("kafka-consumer-group-list")
@@ -174,8 +144,48 @@ impl KafkaView {
                         ),
                     ),
             )
-            .child(list_body);
-        let detail = if self.loading_runtime || self.loading_consumer_groups {
+            .when(selection_filtered, |panel| {
+                panel.child(
+                    div()
+                        .id("kafka-consumer-group-selection-filtered")
+                        .debug_selector(|| "kafka-consumer-group-selection-filtered".into())
+                        .role(gpui_kit::Role::Status)
+                        .w_full()
+                        .min_w_0()
+                        .p(px(8.0))
+                        .flex_none()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .whitespace_normal()
+                        .child("已选消费者组不匹配筛选；保留详情。"),
+                )
+            })
+            .child(
+                h_flex()
+                    .id("kafka-consumer-group-list-scroll")
+                    .debug_selector(|| "kafka-consumer-group-list-scroll".into())
+                    .w_full()
+                    .min_w_0()
+                    .min_h_0()
+                    .flex_1()
+                    .items_stretch()
+                    .child(list_body)
+                    .child(
+                        div()
+                            .id("kafka-consumer-group-v-scrollbar")
+                            .debug_selector(|| "kafka-consumer-group-v-scrollbar".into())
+                            .w(px(16.0))
+                            .h_full()
+                            .flex_none()
+                            .bg(theme.scrollbar)
+                            .child(
+                                Scrollbar::vertical(&self.consumer_group_scroll)
+                                    .id("kafka-consumer-group-v-scrollbar-control")
+                                    .mode(ScrollbarMode::Always),
+                            ),
+                    ),
+            );
+        let detail = if initial_loading {
             v_flex()
                 .id("kafka-consumer-group-detail-loading")
                 .debug_selector(|| "kafka-consumer-group-detail-loading".into())
@@ -200,23 +210,13 @@ impl KafkaView {
                         .into_any_element()
                 })
                 .unwrap_or_else(|| {
-                    v_flex()
-                        .id("kafka-consumer-group-detail-empty")
-                        .debug_selector(|| "kafka-consumer-group-detail-empty".into())
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(8.0))
-                        .child(Icon::new(IconName::Network).text_color(theme.muted_foreground))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child("选择消费者组查看成员、分配和 Offset"),
-                        )
-                        .into_any_element()
+                    super::render_message_workspace::message_state_hint(
+                        "kafka-consumer-group-detail-empty",
+                        ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                        "尚无消费者组详情",
+                        "选择消费者组查看成员、分配和 Offset。",
+                        cx,
+                    )
                 })
         };
         v_flex()
@@ -249,7 +249,7 @@ impl KafkaView {
                             )
                             .child(
                                 div().text_xs().text_color(theme.muted_foreground).child(
-                                    "查看成员分配、已提交 Offset 和 Lag；此页不会提交消费位点",
+                                    "浏览成员及 Lag 不提交消费位点；重置 Offset 需单独确认",
                                 ),
                             ),
                     )
@@ -262,7 +262,11 @@ impl KafkaView {
                             .label("刷新")
                             .when(compact, |button| button.w_full())
                             .loading(self.loading_consumer_groups)
-                            .disabled(self.loading_consumer_groups || self.loading_runtime)
+                            .disabled(
+                                loading
+                                    || self.consumer_group_operation
+                                    || self.selected_cluster_id.is_none(),
+                            )
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 if let Some(config) = this.selected_config() {
                                     this.load_consumer_groups(config, window, cx);
@@ -270,8 +274,34 @@ impl KafkaView {
                             })),
                     ),
             )
+            .when_some(self.consumer_group_error.as_ref(), |page, error| {
+                page.child(
+                    v_flex()
+                        .id("kafka-consumer-group-error")
+                        .debug_selector(|| "kafka-consumer-group-error".into())
+                        .w_full()
+                        .min_w_0()
+                        .flex_none()
+                        .max_h(px(92.0))
+                        .overflow_y_scroll()
+                        .child(
+                            ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                                ramag_ui::pulse_ui::PulseStatus::Failed,
+                                "读取失败",
+                                error.clone(),
+                                cx,
+                            )
+                            .id("kafka-consumer-group-error-notice")
+                            .role(gpui_kit::Role::Alert)
+                            .aria_label(error.clone())
+                            .flex_none()
+                            .whitespace_normal(),
+                        ),
+                )
+            })
             .child(
                 h_flex()
+                    .debug_selector(|| "kafka-consumer-group-split".into())
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
@@ -365,181 +395,5 @@ impl KafkaView {
                     }
                 })),
             )
-    }
-
-    fn render_consumer_group_detail(
-        &self,
-        group: &KafkaConsumerGroup,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme().clone();
-        let offset_count = group.offsets.len();
-        let assignment_count = group
-            .members
-            .iter()
-            .map(|member| member.assigned_partitions.len())
-            .sum::<usize>();
-        let reset_disabled = !self.read_only.allows_admin()
-            || self.consumer_group_operation
-            || self.loading_consumer_groups
-            || self.loading_runtime
-            || group.offsets.is_empty();
-        let mut member_rows = v_flex()
-            .id("kafka-consumer-group-members")
-            .debug_selector(|| "kafka-consumer-group-members".into())
-            .w_full()
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0));
-        if group.members.is_empty() {
-            member_rows = member_rows.child(empty_group_message("当前没有活跃成员", &theme));
-        } else {
-            for member in &group.members {
-                member_rows = member_rows.child(consumer_member_row(member, &theme));
-            }
-        }
-        let mut offset_rows = v_flex()
-            .id("kafka-consumer-group-offset-rows")
-            .debug_selector(|| "kafka-consumer-group-offset-rows".into())
-            .w_full()
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0));
-        for offset in group.offsets.iter().take(MAX_VISIBLE_GROUP_OFFSETS) {
-            let browse_action = offset.committed_offset.map(|committed_offset| {
-                let topic = offset.topic.clone();
-                let partition = offset.partition;
-                let selector = format!(
-                    "kafka-consumer-group-browse-{}-{}-{}",
-                    offset.topic,
-                    partition,
-                    committed_offset.max(0)
-                );
-                ramag_ui::clickable_button(SharedString::from(selector.clone()))
-                    .debug_selector(move || selector.clone())
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Search)
-                    .label("浏览")
-                    .tooltip("从已提交 Offset 浏览消息")
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.open_consumer_group_offset_messages(
-                            topic.clone(),
-                            partition,
-                            committed_offset,
-                            window,
-                            cx,
-                        );
-                    }))
-                    .into_any_element()
-            });
-            offset_rows = offset_rows.child(consumer_offset_row(offset, &theme, browse_action));
-        }
-        if group.offsets.is_empty() {
-            offset_rows = offset_rows.child(empty_group_message("当前没有已提交 Offset", &theme));
-        } else if group.offsets.len() > MAX_VISIBLE_GROUP_OFFSETS {
-            offset_rows = offset_rows.child(
-                div()
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .text_xs()
-                    .text_color(theme.warning)
-                    .child(format!(
-                        "Offset 数量过多，仅展示前 {} 条",
-                        MAX_VISIBLE_GROUP_OFFSETS
-                    )),
-            );
-        }
-        v_flex()
-            .id("kafka-consumer-group-detail")
-            .debug_selector(|| "kafka-consumer-group-detail".into())
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .gap(px(10.0))
-            .p(px(2.0))
-            .overflow_y_scroll()
-            .child(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .id("kafka-consumer-group-detail-name")
-                            .debug_selector(|| "kafka-consumer-group-detail-name".into())
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                ramag_ui::SelectableText::new(
-                                    "kafka-consumer-group-detail-selectable-name",
-                                    group.group_id.clone(),
-                                )
-                                .w_full()
-                                .text_sm(),
-                            ),
-                    )
-                    .child(
-                        ramag_ui::clickable_button("kafka-consumer-group-detail-copy")
-                            .debug_selector(|| "kafka-consumer-group-detail-copy".into())
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Copy)
-                            .tooltip("复制消费者组 ID")
-                            .on_click(cx.listener({
-                                let group_id = group.group_id.clone();
-                                move |_, _: &ClickEvent, window, cx| {
-                                    ramag_ui::copy_text_with_notification(
-                                        group_id.clone(),
-                                        window,
-                                        cx,
-                                    );
-                                }
-                            })),
-                    )
-                    .child(self.render_consumer_group_reset_actions(reset_disabled, cx)),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .flex_wrap()
-                    .gap(px(8.0))
-                    .child(group_metric(
-                        "状态",
-                        group.state.as_deref().unwrap_or("未知"),
-                        &theme,
-                    ))
-                    .child(group_metric(
-                        "协议",
-                        group.protocol.as_deref().unwrap_or("未知"),
-                        &theme,
-                    ))
-                    .child(group_metric(
-                        "成员",
-                        &group.members.len().to_string(),
-                        &theme,
-                    ))
-                    .child(group_metric("Offset", &offset_count.to_string(), &theme))
-                    .child(group_metric(
-                        "分配 Partition",
-                        &assignment_count.to_string(),
-                        &theme,
-                    )),
-            )
-            .child(section_heading(
-                "成员与分配",
-                "当前活跃成员以及 Kafka 分配的 Topic/Partition",
-                &theme,
-            ))
-            .child(member_rows)
-            .child(section_heading(
-                "已提交 Offset",
-                "Lag = 末尾 Offset - 已提交 Offset；未知值保留为未知",
-                &theme,
-            ))
-            .child(offset_rows)
     }
 }

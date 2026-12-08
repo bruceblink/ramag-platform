@@ -232,7 +232,6 @@ impl KafkaView {
         let mut subscriptions = Vec::new();
         for field in [
             &cluster_search,
-            &consumer_group_search,
             &acl_principal_filter,
             &acl_host_filter,
             &acl_resource_name_filter,
@@ -304,6 +303,16 @@ impl KafkaView {
                 }
             }),
         );
+        subscriptions.push(cx.subscribe(
+            &consumer_group_search,
+            |this, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.reset_consumer_group_list_scroll();
+                    this.notice = None;
+                    cx.notify();
+                }
+            },
+        ));
         subscriptions.push(cx.subscribe(
             &schema_subject_search,
             |this, _, event: &InputEvent, cx| {
@@ -448,6 +457,7 @@ impl KafkaView {
             message_horizontal_scroll: ScrollHandle::new(),
             topic_partition_scroll: ScrollHandle::new(),
             consumer_group_scroll: UniformListScrollHandle::new(),
+            consumer_group_detail_scroll: ScrollHandle::new(),
             acls: Vec::new(),
             selected_acl: None,
             acls_loaded: false,

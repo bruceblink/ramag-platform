@@ -120,7 +120,10 @@ impl KafkaView {
         } else if self.consumer_group_error.is_some() {
             (
                 "读取失败".to_owned(),
-                "打开消费者组页签重试".to_owned(),
+                format!(
+                    "保留 {} 个组；打开消费者组页签重试",
+                    self.consumer_groups.len()
+                ),
                 ramag_ui::pulse_ui::PulseStatus::Failed,
                 "失败",
             )

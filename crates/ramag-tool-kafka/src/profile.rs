@@ -151,6 +151,7 @@ impl KafkaView {
         self.consumer_groups_loaded = false;
         self.selected_consumer_group = None;
         self.consumer_group_error = None;
+        self.reset_consumer_group_scrolls();
         self.message_page = None;
         self.clear_message_tail(cx);
         self.selected_message = None;
@@ -251,6 +252,7 @@ impl KafkaView {
         self.consumer_groups_loaded = false;
         self.selected_consumer_group = None;
         self.consumer_group_error = None;
+        self.reset_consumer_group_scrolls();
         self.message_page = None;
         self.clear_message_tail(cx);
         self.selected_message = None;
@@ -450,6 +452,7 @@ impl KafkaView {
         self.consumer_groups_loaded = false;
         self.selected_consumer_group = None;
         self.consumer_group_error = None;
+        self.reset_consumer_group_scrolls();
         self.topics_loaded = false;
         self.reset_topic_paging();
         let request_id = self.runtime_request_id;

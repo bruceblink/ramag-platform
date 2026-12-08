@@ -101,6 +101,11 @@ impl KafkaView {
             cx.notify();
             return false;
         }
+        if !self.consumer_groups_loaded || self.consumer_group_error.is_some() {
+            self.notice = Some(("请先成功刷新消费者组；已有旧快照仅供浏览".into(), true));
+            cx.notify();
+            return false;
+        }
         !(self.consumer_group_operation
             || self.loading_consumer_groups
             || self.loading_runtime
@@ -124,7 +129,9 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.consumer_group_operation {
+        if self.selected_cluster_id.as_ref() != Some(&config.id)
+            || !self.ensure_consumer_group_admin_ready(cx)
+        {
             return;
         }
         self.consumer_group_operation_id = self.consumer_group_operation_id.wrapping_add(1);
