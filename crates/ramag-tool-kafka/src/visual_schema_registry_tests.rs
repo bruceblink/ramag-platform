@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU8, Ordering},
+};
 
 use async_trait::async_trait;
 use ramag_domain::entities::KafkaSchemaRegistryVersion;
@@ -15,10 +18,26 @@ struct KafkaSchemaRegistryTestHost {
 
 struct SchemaVersionDriver {
     calls: Arc<Mutex<Vec<String>>>,
+    subject_state: Arc<AtomicU8>,
 }
 
 #[async_trait]
 impl KafkaSchemaRegistryDriver for SchemaVersionDriver {
+    async fn list_subjects(
+        &self,
+        _config: &KafkaClusterConfig,
+    ) -> Result<Vec<KafkaSchemaRegistrySubject>> {
+        match self.subject_state.load(Ordering::Acquire) {
+            1 => Err(DomainError::InvalidConfig(
+                "模拟 Schema Registry Subject 读取失败。".repeat(120),
+            )),
+            2 => Ok(Vec::new()),
+            _ => Ok(vec![KafkaSchemaRegistrySubject {
+                name: "orders-value".into(),
+            }]),
+        }
+    }
+
     async fn list_versions(&self, _config: &KafkaClusterConfig, subject: &str) -> Result<Vec<i32>> {
         self.calls
             .lock()
@@ -139,6 +158,7 @@ fn schema_registry_subject_selection_loads_versions_and_details_responsively(
         )
         .with_schema_registry_driver(Arc::new(SchemaVersionDriver {
             calls: calls.clone(),
+            subject_state: Arc::new(AtomicU8::new(0)),
         })),
     );
     let mut kafka_entity = None;
@@ -202,8 +222,8 @@ fn schema_registry_subject_selection_loads_versions_and_details_responsively(
         Some(1)
     );
 
-    for width in [360.0, 1200.0] {
-        visual_cx.simulate_resize(size(px(width), px(800.0)));
+    for (width, height) in [(360.0, 640.0), (1024.0, 768.0), (1440.0, 900.0)] {
+        visual_cx.simulate_resize(size(px(width), px(height)));
         visual_cx.run_until_parked();
         for selector in [
             "kafka-schema-registry-content",
@@ -212,8 +232,138 @@ fn schema_registry_subject_selection_loads_versions_and_details_responsively(
             "kafka-schema-version-workspace",
             "kafka-schema-version-content",
             "kafka-schema-version-schema-scroll",
+            "kafka-schema-version-v-scrollbar",
         ] {
             super::assert_within_width(visual_cx, selector, width);
         }
+        let content = visual_cx.debug_bounds("kafka-schema-version-schema-scroll");
+        let gutter = visual_cx.debug_bounds("kafka-schema-version-v-scrollbar");
+        assert!(content.zip(gutter).is_some_and(|(content, gutter)| {
+            content.right() <= gutter.origin.x
+                && gutter.size.width == px(KAFKA_SCHEMA_SUBJECT_SCROLLBAR_WIDTH)
+        }));
+    }
+}
+
+#[gpui_kit::test]
+fn schema_registry_refresh_retains_snapshot_and_clears_removed_subject(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let mut cluster = KafkaClusterConfig::new("Schema refresh", vec!["127.0.0.1:19092".into()]);
+    cluster.schema_registry.endpoint = Some("http://127.0.0.1:18081".into());
+    let subject_state = Arc::new(AtomicU8::new(0));
+    let service = Arc::new(
+        KafkaService::new(
+            Arc::new(FakeKafkaDriver),
+            Arc::new(FakeStorage {
+                cluster: cluster.clone(),
+            }),
+        )
+        .with_schema_registry_driver(Arc::new(SchemaVersionDriver {
+            calls: Arc::new(Mutex::new(Vec::new())),
+            subject_state: subject_state.clone(),
+        })),
+    );
+    let mut entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| KafkaView::new(service, window, cx));
+        entity = Some(view.clone());
+        let host = cx.new(|_| KafkaSchemaRegistryTestHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    assert!(entity.is_some(), "Schema Registry fixture");
+    let Some(view) = entity else {
+        return;
+    };
+    cx.simulate_resize(size(px(1440.0), px(900.0)));
+    cx.run_until_parked();
+
+    for theme in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        subject_state.store(0, Ordering::Release);
+        cx.update(|_, app| ramag_ui::apply_theme(theme, app));
+        cx.update(|window, app| {
+            view.update(app, |view, cx| {
+                view.clusters = vec![cluster.clone()];
+                view.selected_cluster_id = Some(cluster.id.clone());
+                view.section = KafkaSection::SchemaRegistry;
+                view.loading_clusters = false;
+                view.loading_runtime = false;
+                view.clear_schema_registry_snapshot();
+                view.notice = None;
+                view.schema_subject_search
+                    .update(cx, |input, cx| input.set_value("", window, cx));
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-schema-registry-unread").is_some());
+        click(cx, "kafka-schema-registry-refresh");
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| {
+            view.schema_subjects_loaded && view.schema_subjects.len() == 1
+        }));
+        click(cx, "kafka-schema-subject-row-0");
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| {
+            view.schema_selected_subject.as_deref() == Some("orders-value")
+                && view.schema_version_detail.is_some()
+        }));
+
+        subject_state.store(1, Ordering::Release);
+        click(cx, "kafka-schema-registry-refresh");
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| {
+            !view.schema_subjects_loaded
+                && view.schema_subject_error.is_some()
+                && view.schema_subjects.len() == 1
+                && view.schema_selected_subject.as_deref() == Some("orders-value")
+                && view.schema_version_detail.is_some()
+        }));
+        assert!(cx.debug_bounds("kafka-schema-registry-stale").is_some());
+        let error = cx.debug_bounds("kafka-schema-registry-error");
+        assert!(error.is_some_and(|bounds| bounds.size.height <= px(92.0)));
+        assert!(cx.debug_bounds("kafka-schema-subject-row-0").is_some());
+
+        cx.update(|window, app| {
+            view.update(app, |view, cx| {
+                view.schema_subject_search
+                    .update(cx, |input, cx| input.set_value("no-match", window, cx));
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-schema-registry-no-match").is_some());
+        assert!(
+            cx.debug_bounds("kafka-schema-registry-selection-filtered")
+                .is_some()
+        );
+        assert!(view.read_with(cx, |view, _| view.schema_version_detail.is_some()));
+        cx.update(|window, app| {
+            view.update(app, |view, cx| {
+                view.schema_subject_search
+                    .update(cx, |input, cx| input.set_value("", window, cx));
+                cx.notify();
+            });
+        });
+        subject_state.store(0, Ordering::Release);
+        click(cx, "kafka-schema-registry-refresh");
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| {
+            view.schema_subjects_loaded
+                && view.schema_subject_error.is_none()
+                && view.schema_version_detail.is_some()
+        }));
+        assert!(cx.debug_bounds("kafka-schema-registry-stale").is_none());
+        assert!(cx.debug_bounds("kafka-schema-registry-error").is_none());
+
+        subject_state.store(2, Ordering::Release);
+        click(cx, "kafka-schema-registry-refresh");
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| {
+            view.schema_subjects_loaded
+                && view.schema_subjects.is_empty()
+                && view.schema_selected_subject.is_none()
+                && view.schema_version_detail.is_none()
+        }));
+        assert!(cx.debug_bounds("kafka-schema-registry-empty").is_some());
     }
 }

@@ -9,7 +9,7 @@ impl KafkaView {
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let versions = self.render_schema_versions(&theme, compact, cx);
-        let detail = self.render_schema_version_content(&theme);
+        let detail = self.render_schema_version_content(&theme, cx);
         v_flex()
             .id("kafka-schema-registry-detail")
             .debug_selector(|| "kafka-schema-registry-detail".into())
@@ -20,8 +20,8 @@ impl KafkaView {
             .border_1()
             .border_color(theme.border)
             .rounded(px(6.0))
-            .when(compact, |panel| panel.w_full().h(px(360.0)).flex_none())
-            .when(!compact, |panel| panel.w(px(420.0)).flex_none())
+            .flex_1()
+            .when(compact, |panel| panel.w_full())
             .child(section_heading(
                 "Schema 版本详情",
                 self.schema_selected_subject
@@ -29,6 +29,17 @@ impl KafkaView {
                     .unwrap_or("选择 Subject 查看版本"),
                 &theme,
             ))
+            .when(self.schema_selected_subject.is_some(), |panel| {
+                panel.child(
+                    div()
+                        .flex_none()
+                        .min_w_0()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .whitespace_normal()
+                        .child("再次选择 Subject 可重新读取版本和 Schema。"),
+                )
+            })
             .child(
                 h_flex()
                     .id("kafka-schema-version-workspace")
@@ -90,8 +101,19 @@ impl KafkaView {
                 .items_center()
                 .justify_center()
                 .gap(px(6.0))
-                .child(Icon::new(IconName::TriangleAlert).text_color(theme.danger))
-                .child(div().text_xs().text_color(theme.danger).child(error))
+                .child(
+                    div()
+                        .id("kafka-schema-versions-error")
+                        .role(gpui_kit::Role::Alert)
+                        .w_full()
+                        .min_w_0()
+                        .max_h(px(64.0))
+                        .overflow_y_scroll()
+                        .text_xs()
+                        .text_color(theme.danger)
+                        .whitespace_normal()
+                        .child(error),
+                )
                 .child(
                     ramag_ui::clickable_button("kafka-schema-versions-retry")
                         .ghost()
@@ -157,6 +179,7 @@ impl KafkaView {
     fn render_schema_version_content(
         &self,
         theme: &gpui_kit::component::Theme,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut panel = v_flex()
             .id("kafka-schema-version-content")
@@ -175,11 +198,31 @@ impl KafkaView {
         }
         if let Some(error) = self.schema_version_error.clone() {
             return panel
-                .items_center()
-                .justify_center()
-                .text_xs()
-                .text_color(theme.danger)
-                .child(error);
+                .child(
+                    div()
+                        .id("kafka-schema-version-error")
+                        .role(gpui_kit::Role::Alert)
+                        .w_full()
+                        .min_w_0()
+                        .max_h(px(92.0))
+                        .overflow_y_scroll()
+                        .text_xs()
+                        .text_color(theme.danger)
+                        .whitespace_normal()
+                        .child(error),
+                )
+                .when_some(self.schema_selected_version, |panel, version| {
+                    panel.child(
+                        ramag_ui::clickable_button("kafka-schema-version-retry")
+                            .debug_selector(|| "kafka-schema-version-retry".into())
+                            .outline()
+                            .small()
+                            .label("重读版本")
+                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                this.select_schema_version(version, window, cx);
+                            })),
+                    )
+                });
         }
         let Some(detail) = self.schema_version_detail.as_ref() else {
             return panel
@@ -203,21 +246,42 @@ impl KafkaView {
                 )),
         );
         panel.child(
-            div()
-                .id("kafka-schema-version-schema-scroll")
-                .debug_selector(|| "kafka-schema-version-schema-scroll".into())
+            h_flex()
                 .flex_1()
                 .min_h_0()
                 .min_w_0()
-                .overflow_y_scroll()
-                .track_scroll(&self.schema_version_detail_scroll)
-                .p(px(8.0))
+                .items_stretch()
                 .border_1()
                 .border_color(theme.border)
                 .rounded(px(4.0))
-                .text_xs()
-                .whitespace_normal()
-                .child(detail.schema.clone()),
+                .child(
+                    div()
+                        .id("kafka-schema-version-schema-scroll")
+                        .debug_selector(|| "kafka-schema-version-schema-scroll".into())
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.schema_version_detail_scroll)
+                        .p(px(8.0))
+                        .text_xs()
+                        .whitespace_normal()
+                        .child(detail.schema.clone()),
+                )
+                .child(
+                    div()
+                        .id("kafka-schema-version-v-scrollbar")
+                        .debug_selector(|| "kafka-schema-version-v-scrollbar".into())
+                        .h_full()
+                        .w(px(KAFKA_SCHEMA_SUBJECT_SCROLLBAR_WIDTH))
+                        .flex_none()
+                        .bg(theme.scrollbar)
+                        .child(
+                            Scrollbar::vertical(&self.schema_version_detail_scroll)
+                                .id("kafka-schema-version-v-scrollbar-control")
+                                .mode(ScrollbarMode::Always),
+                        ),
+                ),
         )
     }
 }
