@@ -211,7 +211,7 @@ pub(super) fn section_heading(
 
 pub(super) fn metric_card(
     label: &'static str,
-    value: usize,
+    value: impl std::fmt::Display,
     theme: &gpui_kit::component::Theme,
 ) -> impl IntoElement {
     v_flex()

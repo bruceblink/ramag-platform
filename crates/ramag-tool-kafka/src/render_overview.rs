@@ -58,48 +58,65 @@ impl KafkaView {
                 _ => {}
             }
         }
-        let topic_count = self.topics.len();
-        let partition_count = self
-            .topics
-            .iter()
-            .map(|topic| topic.partitions.len())
-            .sum::<usize>();
+        let topic_count = self.topics_loaded.then_some(self.topics.len());
+        let partition_count = self.topics_loaded.then(|| {
+            self.topics
+                .iter()
+                .map(|topic| topic.partitions.len())
+                .sum::<usize>()
+        });
         let content = if self.loading_runtime {
             self.render_overview_loading(&theme, compact, narrow, cx)
         } else {
+            let metrics = h_flex()
+                .id("kafka-overview-metrics")
+                .debug_selector(|| "kafka-overview-metrics".into())
+                .w_full()
+                .min_w_0()
+                .flex_none()
+                .gap(px(12.0))
+                .when(narrow, |row| row.flex_col().items_stretch().gap(px(8.0)))
+                .child(metric_card(
+                    "Brokers",
+                    overview_count(metadata.map(|metadata| metadata.brokers.len())),
+                    &theme,
+                ))
+                .child(metric_card("Topics", overview_count(topic_count), &theme))
+                .child(metric_card(
+                    "Partitions",
+                    overview_count(partition_count),
+                    &theme,
+                ));
             match metadata {
                 None => v_flex()
+                    .id("kafka-overview-partial")
+                    .debug_selector(|| "kafka-overview-partial".into())
                     .flex_1()
-                    .w_full()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(8.0))
-                    .child(Icon::new(IconName::Network).text_color(theme.muted_foreground))
+                    .min_w_0()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p(px(22.0))
+                    .gap(px(14.0))
                     .child(
-                        div()
-                            .text_sm()
-                            .text_color(theme.muted_foreground)
-                            .child("尚未建立连接"),
+                        ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                            ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                            "元数据未取得",
+                            "请刷新元数据或检查集群配置；已取得的资源仍可查看。",
+                            cx,
+                        )
+                        .id("kafka-overview-metadata-unavailable")
+                        .role(gpui_kit::Role::Status)
+                        .aria_label("元数据未取得，请刷新或检查配置")
+                        .flex_none()
+                        .whitespace_normal(),
                     )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child("请先在配置页保存集群并测试连接"),
-                    )
+                    .child(metrics)
+                    .child(self.render_key_data_summary(&theme, cx))
+                    .when(self.topics_loaded, |view| {
+                        view.child(self.render_topic_preview(cx))
+                    })
                     .into_any_element(),
                 Some(metadata) => {
-                    let metrics = h_flex()
-                        .id("kafka-overview-metrics")
-                        .debug_selector(|| "kafka-overview-metrics".into())
-                        .w_full()
-                        .min_w_0()
-                        .flex_none()
-                        .gap(px(12.0))
-                        .when(narrow, |row| row.flex_col().items_stretch().gap(px(8.0)))
-                        .child(metric_card("Brokers", metadata.brokers.len(), &theme))
-                        .child(metric_card("Topics", topic_count, &theme))
-                        .child(metric_card("Partitions", partition_count, &theme));
                     let broker_section = v_flex()
                         .id("kafka-overview-broker")
                         .debug_selector(|| "kafka-overview-broker".into())
@@ -168,8 +185,8 @@ impl KafkaView {
                         .p(px(22.0))
                         .gap(px(18.0))
                         .child(metrics)
-                        .child(self.render_metrics_snapshot(window, cx))
                         .child(self.render_key_data_summary(&theme, cx))
+                        .child(self.render_metrics_snapshot(window, cx))
                         .child(sections)
                         .into_any_element();
                     h_flex()
@@ -211,24 +228,36 @@ impl KafkaView {
                         .id("kafka-runtime-error")
                         .debug_selector(|| "kafka-runtime-error".into())
                         .w_full()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(px(10.0))
-                        .px(px(22.0))
-                        .py(px(10.0))
-                        .bg(theme.danger.opacity(0.08))
+                        .min_w_0()
+                        .flex_none()
+                        .items_start()
+                        .gap(px(8.0))
+                        .px(px(12.0))
+                        .py(px(6.0))
                         .border_b_1()
-                        .border_color(theme.danger.opacity(0.25))
-                        .child(Icon::new(IconName::TriangleAlert).text_color(theme.danger))
+                        .border_color(theme.border)
                         .child(
-                            div()
+                            v_flex()
+                                .id("kafka-runtime-error-scroll")
+                                .debug_selector(|| "kafka-runtime-error-scroll".into())
                                 .flex_1()
                                 .min_w_0()
-                                .whitespace_normal()
-                                .text_xs()
-                                .text_color(theme.danger)
-                                .debug_selector(|| "kafka-runtime-error-message".into())
-                                .child(error),
+                                .max_h(px(112.0))
+                                .overflow_y_scroll()
+                                .child(
+                                    ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                                        ramag_ui::pulse_ui::PulseStatus::Failed,
+                                        "同步失败",
+                                        error.clone(),
+                                        cx,
+                                    )
+                                    .id("kafka-runtime-error-notice")
+                                    .debug_selector(|| "kafka-runtime-error-message".into())
+                                    .role(gpui_kit::Role::Alert)
+                                    .aria_label(error)
+                                    .flex_none()
+                                    .whitespace_normal(),
+                                ),
                         )
                         .child(
                             ramag_ui::clickable_button("kafka-runtime-retry")
@@ -245,7 +274,8 @@ impl KafkaView {
                                         || self.saving
                                         || self.deleting
                                         || self.topic_operation
-                                        || self.acl_operation,
+                                        || self.acl_operation
+                                        || self.consumer_group_operation,
                                 )
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                     this.retry_runtime(window, cx);
@@ -461,5 +491,21 @@ impl KafkaView {
                     ),
             )
             .into_any_element()
+    }
+}
+
+fn overview_count(value: Option<usize>) -> String {
+    value.map_or_else(|| "未读取".to_owned(), |count| count.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overview_count;
+
+    #[test]
+    fn overview_counts_distinguish_unknown_from_zero() {
+        assert_eq!(overview_count(None), "未读取");
+        assert_eq!(overview_count(Some(0)), "0");
+        assert_eq!(overview_count(Some(12)), "12");
     }
 }

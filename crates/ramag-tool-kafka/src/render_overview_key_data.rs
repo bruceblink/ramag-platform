@@ -2,13 +2,13 @@ use super::*;
 
 impl KafkaView {
     fn render_key_data_card(
-        label: &'static str,
+        section: KafkaSection,
         value: impl Into<SharedString>,
         detail: impl Into<SharedString>,
         status: ramag_ui::pulse_ui::PulseStatus,
         status_label: &'static str,
         theme: &gpui_kit::component::Theme,
-        cx: &gpui_kit::App,
+        cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
         v_flex()
             .flex_1()
@@ -21,24 +21,12 @@ impl KafkaView {
             .rounded(px(6.0))
             .bg(theme.secondary.opacity(0.45))
             .child(
-                h_flex()
-                    .w_full()
+                div()
                     .min_w_0()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .truncate()
-                            .child(label),
-                    )
-                    .child(
-                        ramag_ui::pulse_ui::pulse_status_badge_with_label(status, status_label, cx)
-                            .flex_none(),
-                    ),
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .whitespace_normal()
+                    .child(section.label()),
             )
             .child(
                 div()
@@ -55,6 +43,32 @@ impl KafkaView {
                     .whitespace_normal()
                     .child(detail.into()),
             )
+            .child(
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(4.0))
+                    .child(
+                        ramag_ui::pulse_ui::pulse_status_badge_with_label(status, status_label, cx)
+                            .flex_none(),
+                    )
+                    .child(
+                        ramag_ui::clickable_button(SharedString::from(format!(
+                            "kafka-overview-open-{section:?}"
+                        )))
+                        .debug_selector(move || format!("kafka-overview-open-{section:?}"))
+                        .ghost()
+                        .xsmall()
+                        .label("打开")
+                        .accessibility_label(format!("打开{}", section.label()))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.navigate_to_section(section, window, cx);
+                        })),
+                    ),
+            )
     }
 
     pub(super) fn render_key_data_summary(
@@ -69,6 +83,13 @@ impl KafkaView {
                 "正在同步 Broker 元数据".to_owned(),
                 ramag_ui::pulse_ui::PulseStatus::Warming,
                 "同步中",
+            )
+        } else if self.topics_loaded && self.runtime_error.is_some() {
+            (
+                self.topics.len().to_string(),
+                "已有 Topic 快照；集群同步未完整成功".to_owned(),
+                ramag_ui::pulse_ui::PulseStatus::Warming,
+                "部分同步",
             )
         } else if self.topics_loaded {
             (
@@ -236,8 +257,8 @@ impl KafkaView {
         {
             (
                 "已配置".to_owned(),
-                "ksqlDB 只读查询可用".to_owned(),
-                ramag_ui::pulse_ui::PulseStatus::Current,
+                "已填写地址，服务可用性需查询验证".to_owned(),
+                ramag_ui::pulse_ui::PulseStatus::Unavailable,
                 "已配置",
             )
         } else {
@@ -261,8 +282,8 @@ impl KafkaView {
             .border_color(theme.border)
             .rounded(px(6.0))
             .child(section_heading(
-                "关键数据",
-                "集中显示已读取、未配置和待读取的 Broker 关联资源",
+                "资源导航",
+                "查看已读取、未配置和待读取的资源，打开对应管理页",
                 theme,
             ))
             .child(
@@ -276,7 +297,7 @@ impl KafkaView {
                     .gap(px(10.0))
                     .child(
                         Self::render_key_data_card(
-                            "Topics",
+                            KafkaSection::Topics,
                             topic_value,
                             topic_detail,
                             topic_status,
@@ -288,7 +309,7 @@ impl KafkaView {
                     )
                     .child(
                         Self::render_key_data_card(
-                            "消费者组",
+                            KafkaSection::ConsumerGroups,
                             group_value,
                             group_detail,
                             group_status,
@@ -300,7 +321,7 @@ impl KafkaView {
                     )
                     .child(
                         Self::render_key_data_card(
-                            "Schema Registry",
+                            KafkaSection::SchemaRegistry,
                             schema_value,
                             schema_detail,
                             schema_status,
@@ -312,7 +333,7 @@ impl KafkaView {
                     )
                     .child(
                         Self::render_key_data_card(
-                            "Kafka Connect",
+                            KafkaSection::Connect,
                             connect_value,
                             connect_detail,
                             connect_status,
@@ -324,13 +345,19 @@ impl KafkaView {
                     )
                     .child(
                         Self::render_key_data_card(
-                            "ACL", acl_value, acl_detail, acl_status, acl_label, theme, cx,
+                            KafkaSection::Acls,
+                            acl_value,
+                            acl_detail,
+                            acl_status,
+                            acl_label,
+                            theme,
+                            cx,
                         )
                         .debug_selector(|| "kafka-overview-key-data-acls".into()),
                     )
                     .child(
                         Self::render_key_data_card(
-                            "ksqlDB",
+                            KafkaSection::KsqlDb,
                             ksqldb_value,
                             ksqldb_detail,
                             ksqldb_status,

@@ -37,9 +37,9 @@ impl KafkaView {
         let (status, status_color) = if self.loading_runtime {
             ("正在刷新 Metadata", theme.warning)
         } else if self.runtime_error.is_some() {
-            ("刷新失败，展示上次元数据", theme.danger)
+            ("同步未完整成功，展示已有元数据", theme.warning)
         } else {
-            ("协议可达", theme.success)
+            ("Metadata API 已读取", theme.success)
         };
         let snapshot_broker_status = match self
             .metrics_snapshot
@@ -110,7 +110,7 @@ impl KafkaView {
                     ))
                     .child(broker_health_value(
                         "Broker 运行指标",
-                        "未接入；需配置 JMX、Prometheus 或 exporter".into(),
+                        "见独立运行指标区；未采集值不代表零".into(),
                         &theme,
                     )),
             )
@@ -165,7 +165,11 @@ impl KafkaView {
                     div()
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child("Broker 没有返回 Topic"),
+                        .child(if self.topics_loaded {
+                            "本次已读取列表没有 Topic"
+                        } else {
+                            "尚未取得 Topic 列表，请刷新元数据"
+                        }),
                 );
         }
         let mut rows = v_flex()

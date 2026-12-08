@@ -79,15 +79,16 @@ impl KafkaView {
         } else {
             ("尚未采集", theme.muted_foreground)
         };
-        let status_text = self
-            .metrics_error
-            .clone()
-            .or_else(|| {
-                self.metrics_snapshot
-                    .as_ref()
-                    .and_then(|snapshot| snapshot.error.clone())
-            })
-            .unwrap_or_else(|| status.0.to_string());
+        let diagnostic = self.metrics_error.clone().or_else(|| {
+            self.metrics_snapshot
+                .as_ref()
+                .and_then(|snapshot| snapshot.error.clone())
+        });
+        let status_text = if self.metrics_error.is_some() && self.metrics_snapshot.is_some() {
+            "采集失败，保留已有快照".to_owned()
+        } else {
+            status.0.to_string()
+        };
         let sample_time_label = if self.metrics_error.is_some() {
             "最近成功采集时间"
         } else {
@@ -221,6 +222,31 @@ impl KafkaView {
                     .child(controls),
             )
             .child(status_row)
+            .when_some(diagnostic, |view, message| {
+                view.child(
+                    v_flex()
+                        .id("kafka-metrics-diagnostic-scroll")
+                        .debug_selector(|| "kafka-metrics-diagnostic-scroll".into())
+                        .w_full()
+                        .min_w_0()
+                        .max_h(px(112.0))
+                        .flex_none()
+                        .overflow_y_scroll()
+                        .child(
+                            ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                                ramag_ui::pulse_ui::PulseStatus::Failed,
+                                "采集诊断",
+                                message.clone(),
+                                cx,
+                            )
+                            .id("kafka-metrics-diagnostic")
+                            .role(gpui_kit::Role::Alert)
+                            .aria_label(message)
+                            .flex_none()
+                            .whitespace_normal(),
+                        ),
+                )
+            })
             .child(body)
             .child(broker_runtime)
             .into_any_element()

@@ -76,6 +76,7 @@ fn kafka_overview_keeps_sections_aligned_without_vertical_gap(cx: &mut TestAppCo
                 }],
             })
             .collect();
+        view.topics_loaded = true;
         view.loading_clusters = false;
         view.loading_runtime = false;
         view.section = KafkaSection::Overview;
@@ -274,5 +275,68 @@ fn kafka_overview_keeps_sections_aligned_without_vertical_gap(cx: &mut TestAppCo
                 assert!(!visual_cx.update(|window, cx| window.has_active_dialog(cx)));
             }
         }
+    }
+}
+
+#[gpui_kit::test]
+fn overview_shortcuts_use_shared_navigation_with_partial_metadata(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let cluster = KafkaClusterConfig::new("Partial Kafka", vec!["127.0.0.1:19092".into()]);
+    let service = Arc::new(KafkaService::new(
+        Arc::new(FakeKafkaDriver),
+        Arc::new(FakeStorage {
+            cluster: cluster.clone(),
+        }),
+    ));
+    let mut entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| KafkaView::new(service, window, cx));
+        entity = Some(view.clone());
+        let host = cx.new(|_| KafkaOverviewTestHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    let Some(view) = entity else {
+        panic!("Kafka overview fixture");
+    };
+    cx.run_until_parked();
+    for theme in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        cx.update(|_, app| ramag_ui::apply_theme(theme, app));
+        cx.simulate_resize(size(px(1440.0), px(900.0)));
+        view.update(cx, |view, cx| {
+            view.clusters = vec![cluster.clone()];
+            view.selected_cluster_id = Some(cluster.id.clone());
+            view.loading_clusters = false;
+            view.loading_runtime = false;
+            view.runtime_error = None;
+            view.notice = None;
+            view.metadata = None;
+            view.topics.clear();
+            view.topics_loaded = true;
+            view.section = KafkaSection::Overview;
+            view.consumer_groups_loaded = false;
+            view.consumer_groups.clear();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-overview-partial").is_some());
+        assert!(cx.debug_bounds("kafka-overview-key-data").is_some());
+        assert!(cx.debug_bounds("kafka-overview-open-Topics").is_some());
+        click(cx, "kafka-overview-open-Topics");
+        cx.run_until_parked();
+        assert_eq!(
+            view.read_with(cx, |view, _| view.section),
+            KafkaSection::Topics
+        );
+        click(cx, "kafka-section-Overview");
+        cx.run_until_parked();
+        click(cx, "kafka-overview-open-ConsumerGroups");
+        cx.run_until_parked();
+        assert_eq!(
+            view.read_with(cx, |view, _| view.section),
+            KafkaSection::ConsumerGroups
+        );
+        assert!(view.read_with(cx, |view, _| {
+            view.consumer_groups_loaded && !view.consumer_groups.is_empty()
+        }));
     }
 }

@@ -22,6 +22,12 @@ impl KafkaView {
         let theme = cx.theme().clone();
         let query = value(&self.cluster_search, cx).to_lowercase();
         let visible_indices = matching_cluster_indices(&self.clusters, &query);
+        let load_error = self
+            .cluster_load_error
+            .as_ref()
+            .filter(|_| !self.loading_clusters);
+        let show_rows = self.loading_clusters || load_error.is_none() || !self.clusters.is_empty();
+        let visible_count = visible_indices.len();
         let rows = if self.loading_clusters {
             v_flex()
                 .id("kafka-cluster-loading")
@@ -40,57 +46,9 @@ impl KafkaView {
                 )
                 .into_any_element()
         } else if self.clusters.is_empty() {
-            let load_error = self.cluster_load_error.clone();
-            let message = load_error
-                .as_deref()
-                .map_or("还没有保存的集群配置".to_owned(), |error| {
-                    format!("加载配置失败：{error}")
-                });
-            v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .px(px(20.0))
-                .child(Icon::new(IconName::Network).text_color(theme.muted_foreground))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_center()
-                        .text_color(if load_error.is_some() {
-                            theme.danger
-                        } else {
-                            theme.muted_foreground
-                        })
-                        .child(message),
-                )
-                .when(load_error.is_some(), |view| {
-                    view.child(
-                        ramag_ui::clickable_button("kafka-retry-clusters")
-                            .debug_selector(|| "kafka-retry-clusters".into())
-                            .outline()
-                            .small()
-                            .icon(ramag_ui::icons::refresh_cw())
-                            .label("重试")
-                            .disabled(self.loading_clusters)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.retry_cluster_load(window, cx);
-                            })),
-                    )
-                })
-                .into_any_element()
+            self.render_cluster_hint("kafka-clusters-empty", "尚无本地集群配置", cx)
         } else if visible_indices.is_empty() {
-            v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("没有匹配的集群"),
-                )
-                .into_any_element()
+            self.render_cluster_hint("kafka-clusters-no-match", "没有匹配的本地配置", cx)
         } else {
             uniform_list(
                 "kafka-cluster-list",
@@ -110,6 +68,7 @@ impl KafkaView {
                 }),
             )
             .flex_1()
+            .min_h_0()
             .into_any_element()
         };
 
@@ -194,7 +153,10 @@ impl KafkaView {
                         ),
                     ),
             )
-            .child(rows)
+            .when_some(load_error, |panel, error| {
+                panel.child(self.render_cluster_load_error(error, show_rows, cx))
+            })
+            .when(show_rows, |panel| panel.child(rows))
             .child(
                 div()
                     .flex_none()
@@ -205,10 +167,85 @@ impl KafkaView {
                     .child(div().text_xs().text_color(theme.muted_foreground).child(
                         if self.loading_clusters {
                             "正在加载本地配置…".to_owned()
+                        } else if load_error.is_some() {
+                            format!("读取失败 · 保留 {} 个本地配置", self.clusters.len())
+                        } else if visible_count != self.clusters.len() {
+                            format!("匹配 {visible_count} / {} 个配置", self.clusters.len())
                         } else {
                             format!("{} 个本地配置", self.clusters.len())
                         },
                     )),
+            )
+    }
+
+    fn render_cluster_hint(
+        &self,
+        selector: &'static str,
+        message: &'static str,
+        cx: &App,
+    ) -> gpui_kit::AnyElement {
+        super::render_message_workspace::message_state_hint(
+            selector,
+            ramag_ui::pulse_ui::PulseStatus::Unavailable,
+            "本地配置",
+            message,
+            cx,
+        )
+    }
+
+    fn render_cluster_load_error(
+        &self,
+        error: &str,
+        keep_rows: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        v_flex()
+            .id("kafka-cluster-load-error")
+            .debug_selector(|| "kafka-cluster-load-error".into())
+            .w_full()
+            .min_w_0()
+            .min_h_0()
+            .when(keep_rows, |panel| panel.flex_none())
+            .when(!keep_rows, |panel| panel.flex_1())
+            .gap(px(6.0))
+            .px(px(10.0))
+            .py(px(6.0))
+            .child(
+                ramag_ui::clickable_button("kafka-retry-clusters")
+                    .debug_selector(|| "kafka-retry-clusters".into())
+                    .outline()
+                    .small()
+                    .icon(ramag_ui::icons::refresh_cw())
+                    .label("重试")
+                    .disabled(self.loading_clusters)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.retry_cluster_load(window, cx);
+                    })),
+            )
+            .child(
+                v_flex()
+                    .id("kafka-cluster-error-scroll")
+                    .debug_selector(|| "kafka-cluster-error-scroll".into())
+                    .w_full()
+                    .min_w_0()
+                    .min_h_0()
+                    .when(keep_rows, |panel| panel.h(px(104.0)).flex_none())
+                    .when(!keep_rows, |panel| panel.flex_1())
+                    .overflow_y_scroll()
+                    .child(
+                        ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                            ramag_ui::pulse_ui::PulseStatus::Failed,
+                            "加载配置失败",
+                            error.to_owned(),
+                            cx,
+                        )
+                        .id("kafka-cluster-error-notice")
+                        .debug_selector(|| "kafka-cluster-error-notice".into())
+                        .role(gpui_kit::Role::Alert)
+                        .aria_label(error.to_owned())
+                        .flex_none()
+                        .whitespace_normal(),
+                    ),
             )
     }
 
@@ -224,6 +261,17 @@ impl KafkaView {
         let id = cluster.id.clone();
         let profile_operation_active = self.saving || self.testing || self.deleting;
         let endpoints = cluster.bootstrap_servers.join(", ");
+        let state_label = if !selected {
+            "本地配置"
+        } else if self.loading_runtime {
+            "同步中"
+        } else if self.runtime_error.is_some() {
+            "同步失败"
+        } else if self.metadata.is_some() {
+            "元数据已读取"
+        } else {
+            "尚未同步"
+        };
         ramag_ui::clickable_button(row_id)
             .debug_selector(|| "kafka-cluster-row".into())
             .ghost()
@@ -231,10 +279,10 @@ impl KafkaView {
             .disabled(profile_operation_active)
             .w_full()
             .min_w_0()
-            .h(px(52.0))
+            .h(px(68.0))
             .px(px(14.0))
             .when(selected, |row| row.bg(palette.selected))
-            .accessibility_label(format!("{}，{}", cluster.name, endpoints))
+            .accessibility_label(format!("{}，{}，{state_label}", cluster.name, endpoints))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.close_cluster_dialog(window, cx);
                 this.select_cluster(id.clone(), window, cx);
@@ -268,6 +316,12 @@ impl KafkaView {
                                     .text_color(theme.muted_foreground)
                                     .truncate()
                                     .child(endpoints),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(state_label),
                             ),
                     ),
             )

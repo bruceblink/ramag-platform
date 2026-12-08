@@ -126,3 +126,73 @@ fn kafka_runtime_error_and_retry_fit_three_window_widths(cx: &mut TestAppContext
         !view.loading_runtime && view.runtime_error.is_none() && view.metadata.is_some()
     }));
 }
+
+#[gpui_kit::test]
+fn kafka_long_runtime_error_scrolls_without_moving_retry(cx: &mut TestAppContext) {
+    use gpui_kit::{ScrollDelta, ScrollEvent, TouchPhase};
+
+    cx.update(gpui_kit::component::init);
+    let cluster = KafkaClusterConfig::new("Long error Kafka", vec!["127.0.0.1:19092".into()]);
+    let service = Arc::new(KafkaService::new(
+        Arc::new(FakeKafkaDriver),
+        Arc::new(FakeStorage {
+            cluster: cluster.clone(),
+        }),
+    ));
+    let mut entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| KafkaView::new(service, window, cx));
+        entity = Some(view.clone());
+        let host = cx.new(|_| KafkaRuntimeTestHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    let Some(view) = entity else {
+        panic!("Kafka runtime fixture");
+    };
+    cx.run_until_parked();
+    let message = "模拟 Kafka 元数据同步失败，请检查网络和认证。\n".repeat(180);
+    for theme in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        cx.update(|_, app| ramag_ui::apply_theme(theme, app));
+        cx.simulate_resize(size(px(1024.0), px(768.0)));
+        view.update(cx, |view, cx| {
+            view.clusters = vec![cluster.clone()];
+            view.selected_cluster_id = Some(cluster.id.clone());
+            view.loading_clusters = false;
+            view.loading_runtime = false;
+            view.runtime_error = Some(message.clone());
+            view.notice = None;
+            view.metadata = None;
+            view.section = KafkaSection::Overview;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let viewport = cx.debug_bounds("kafka-runtime-error-scroll").unwrap();
+        let notice = cx.debug_bounds("kafka-runtime-error-message").unwrap();
+        let retry = cx.debug_bounds("kafka-runtime-retry").unwrap();
+        assert!(viewport.size.height > px(0.0));
+        assert!(viewport.size.height <= px(112.0));
+        assert!(notice.size.height > viewport.size.height);
+        assert!(viewport.right() <= retry.origin.x);
+        cx.simulate_mouse_move(viewport.center(), None, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_event(ScrollEvent {
+            position: viewport.center(),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(-240.0))),
+            touch_phase: TouchPhase::Moved,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let scrolled = cx.debug_bounds("kafka-runtime-error-message").unwrap();
+        assert!(scrolled.origin.y < notice.origin.y);
+        assert_eq!(cx.debug_bounds("kafka-runtime-retry"), Some(retry));
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.runtime_error.as_deref(), Some(message.as_str()));
+        });
+        super::click(cx, "kafka-runtime-retry");
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| {
+            !view.loading_runtime && view.runtime_error.is_none() && view.metadata.is_some()
+        }));
+        assert!(cx.debug_bounds("kafka-runtime-error").is_none());
+    }
+}

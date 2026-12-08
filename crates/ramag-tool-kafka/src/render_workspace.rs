@@ -3,6 +3,57 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tab::{Tab, TabBar};
 
 impl KafkaView {
+    /// Shared entry point for tabs and overview resource shortcuts.
+    pub(super) fn navigate_to_section(
+        &mut self,
+        section: KafkaSection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.section = section;
+        self.workspace_tabs_scroll.scroll_to_item(section.index());
+        if section == KafkaSection::ConsumerGroups
+            && !self.loading_runtime
+            && let Some(config) = self.selected_config()
+        {
+            self.load_consumer_groups(config, window, cx);
+        }
+        if section == KafkaSection::SchemaRegistry
+            && !self.loading_runtime
+            && !self.schema_subjects_loaded
+            && let Some(config) = self.selected_config()
+        {
+            self.load_schema_subjects(config, window, cx);
+        }
+        if section == KafkaSection::Connect
+            && !self.loading_runtime
+            && !self.connectors_loaded
+            && let Some(config) = self.selected_config()
+        {
+            self.load_connectors(config, window, cx);
+        }
+        if section == KafkaSection::Acls
+            && !self.loading_runtime
+            && !self.acls_loaded
+            && let Some(config) = self.selected_config()
+        {
+            self.load_acls(config, window, cx);
+        }
+        if section == KafkaSection::Config
+            && self.selected_cluster_id.is_some()
+            && self.config_entries.is_empty()
+            && self.config_resource_name.read(cx).value().trim().is_empty()
+        {
+            set_value(
+                &self.config_resource_name,
+                self.selected_topic.clone().unwrap_or_default(),
+                window,
+                cx,
+            );
+        }
+        cx.notify();
+    }
+
     /// Keeps the first Kafka action reachable when the real window has only a short viewport.
     pub(super) fn render_welcome(
         &self,
@@ -87,48 +138,7 @@ impl KafkaView {
             }))
             .on_click(cx.listener(move |this, index: &usize, window, cx| {
                 let section = KafkaSection::ALL[*index];
-                this.section = section;
-                this.workspace_tabs_scroll.scroll_to_item(section.index());
-                if section == KafkaSection::ConsumerGroups
-                    && !this.loading_runtime
-                    && let Some(config) = this.selected_config()
-                {
-                    this.load_consumer_groups(config, window, cx);
-                }
-                if section == KafkaSection::SchemaRegistry
-                    && !this.loading_runtime
-                    && !this.schema_subjects_loaded
-                    && let Some(config) = this.selected_config()
-                {
-                    this.load_schema_subjects(config, window, cx);
-                }
-                if section == KafkaSection::Connect
-                    && !this.loading_runtime
-                    && !this.connectors_loaded
-                    && let Some(config) = this.selected_config()
-                {
-                    this.load_connectors(config, window, cx);
-                }
-                if section == KafkaSection::Acls
-                    && !this.loading_runtime
-                    && !this.acls_loaded
-                    && let Some(config) = this.selected_config()
-                {
-                    this.load_acls(config, window, cx);
-                }
-                if section == KafkaSection::Config
-                    && this.selected_cluster_id.is_some()
-                    && this.config_entries.is_empty()
-                    && this.config_resource_name.read(cx).value().trim().is_empty()
-                {
-                    set_value(
-                        &this.config_resource_name,
-                        this.selected_topic.clone().unwrap_or_default(),
-                        window,
-                        cx,
-                    );
-                }
-                cx.notify();
+                this.navigate_to_section(section, window, cx);
             }));
         let actions = h_flex()
             .debug_selector(|| "kafka-config-actions".into())
