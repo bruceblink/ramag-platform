@@ -437,7 +437,7 @@ fn empty_state(
     title: &'static str,
     detail: &'static str,
     theme: &gpui_kit::component::Theme,
-) -> gpui_kit::Div {
+) -> impl IntoElement {
     v_flex()
         .id(selector)
         .debug_selector(move || selector.into())
