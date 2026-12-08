@@ -106,6 +106,43 @@ impl KafkaView {
                     )),
             );
         }
+        let header = h_flex()
+            .id("kafka-consumer-group-detail-header")
+            .debug_selector(|| "kafka-consumer-group-detail-header".into())
+            .w_full()
+            .min_w_0()
+            .flex_none()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                ramag_ui::clickable_button("kafka-consumer-group-detail-copy")
+                    .debug_selector(|| "kafka-consumer-group-detail-copy".into())
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Copy)
+                    .tooltip("复制消费者组 ID")
+                    .on_click(cx.listener({
+                        let group_id = group.group_id.clone();
+                        move |_, _: &ClickEvent, window, cx| {
+                            ramag_ui::copy_text_with_notification(group_id.clone(), window, cx);
+                        }
+                    })),
+            )
+            .child(
+                div()
+                    .id("kafka-consumer-group-detail-name")
+                    .debug_selector(|| "kafka-consumer-group-detail-name".into())
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        ramag_ui::SelectableText::new(
+                            "kafka-consumer-group-detail-selectable-name",
+                            group.group_id.clone(),
+                        )
+                        .w_full()
+                        .text_sm(),
+                    ),
+            );
         let content = v_flex()
             .id("kafka-consumer-group-detail-scroll")
             .debug_selector(|| "kafka-consumer-group-detail-scroll".into())
@@ -116,49 +153,6 @@ impl KafkaView {
             .p(px(2.0))
             .overflow_y_scroll()
             .track_scroll(&self.consumer_group_detail_scroll)
-            .child(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .flex_none()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .id("kafka-consumer-group-detail-name")
-                            .debug_selector(|| "kafka-consumer-group-detail-name".into())
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                ramag_ui::SelectableText::new(
-                                    "kafka-consumer-group-detail-selectable-name",
-                                    group.group_id.clone(),
-                                )
-                                .w_full()
-                                .text_sm(),
-                            ),
-                    )
-                    .child(
-                        ramag_ui::clickable_button("kafka-consumer-group-detail-copy")
-                            .debug_selector(|| "kafka-consumer-group-detail-copy".into())
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Copy)
-                            .tooltip("复制消费者组 ID")
-                            .on_click(cx.listener({
-                                let group_id = group.group_id.clone();
-                                move |_, _: &ClickEvent, window, cx| {
-                                    ramag_ui::copy_text_with_notification(
-                                        group_id.clone(),
-                                        window,
-                                        cx,
-                                    );
-                                }
-                            })),
-                    ),
-            )
             .when(!snapshot_current, |panel| {
                 panel.child(
                     ramag_ui::pulse_ui::pulse_status_notice_with_label(
@@ -270,26 +264,34 @@ impl KafkaView {
                 &theme,
             ))
             .child(member_rows);
-        h_flex()
+        v_flex()
             .id("kafka-consumer-group-detail")
             .debug_selector(|| "kafka-consumer-group-detail".into())
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .items_stretch()
-            .child(content)
+            .gap(px(8.0))
+            .child(header)
             .child(
-                div()
-                    .id("kafka-consumer-group-detail-v-scrollbar")
-                    .debug_selector(|| "kafka-consumer-group-detail-v-scrollbar".into())
-                    .w(px(16.0))
-                    .h_full()
-                    .flex_none()
-                    .bg(theme.scrollbar)
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(content)
                     .child(
-                        Scrollbar::vertical(&self.consumer_group_detail_scroll)
-                            .id("kafka-consumer-group-detail-v-scrollbar-control")
-                            .mode(ScrollbarMode::Always),
+                        div()
+                            .id("kafka-consumer-group-detail-v-scrollbar")
+                            .debug_selector(|| "kafka-consumer-group-detail-v-scrollbar".into())
+                            .w(px(16.0))
+                            .h_full()
+                            .flex_none()
+                            .bg(theme.scrollbar)
+                            .child(
+                                Scrollbar::vertical(&self.consumer_group_detail_scroll)
+                                    .id("kafka-consumer-group-detail-v-scrollbar-control")
+                                    .mode(ScrollbarMode::Always),
+                            ),
                     ),
             )
     }
