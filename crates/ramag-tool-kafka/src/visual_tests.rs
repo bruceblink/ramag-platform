@@ -259,6 +259,22 @@ fn kafka_workspace_renders_real_data_and_cancel_control(cx: &mut TestAppContext)
                 .is_some(),
         "选中消费者组后应显示可选择名称和复制按钮"
     );
+    let header = visual_cx.debug_bounds("kafka-consumer-group-detail-header");
+    let copy = visual_cx.debug_bounds("kafka-consumer-group-detail-copy");
+    let viewport = visual_cx.debug_bounds("kafka-consumer-group-detail-scroll");
+    assert!(
+        header
+            .zip(copy)
+            .zip(viewport)
+            .is_some_and(|((header, copy), viewport)| {
+                copy.origin.x >= header.origin.x
+                    && copy.right() <= header.right()
+                    && copy.origin.y >= header.origin.y
+                    && copy.bottom() <= header.bottom()
+                    && header.bottom() <= viewport.origin.y
+            }),
+        "消费者组复制入口应位于固定详情标题内，不受详情滚动裁剪"
+    );
     click(visual_cx, "kafka-consumer-group-detail-copy");
     let copied_group = visual_cx
         .read_from_clipboard()
