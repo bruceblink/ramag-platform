@@ -44,7 +44,7 @@ fn diagnostic_message(panel: &CollectionTreePanel, filter: &str) -> Option<Strin
                 message.push('\n');
             }
             message.push_str(&database.name);
-            message.push_str("：");
+            message.push('：');
             message.push_str(error);
         }
     }
