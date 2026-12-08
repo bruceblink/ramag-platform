@@ -63,7 +63,11 @@ impl KafkaView {
                             } else {
                                 IconName::Plus
                             })
-                            .label(if expanded { "收起表单" } else { "新建 Topic" })
+                            .label(if expanded {
+                                "收起表单"
+                            } else {
+                                "新建 Topic"
+                            })
                             .disabled(!expanded && admin_disabled)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.topic_create_expanded = !this.topic_create_form_visible();

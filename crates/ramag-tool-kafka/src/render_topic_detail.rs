@@ -106,7 +106,11 @@ impl KafkaView {
                 "Topic 详情",
                 format!(
                     "{} · {} 个 Partition（显示 {} 个）",
-                    if topic.internal { "内部 Topic" } else { "用户 Topic" },
+                    if topic.internal {
+                        "内部 Topic"
+                    } else {
+                        "用户 Topic"
+                    },
                     topic.partitions.len(),
                     topic.partitions.len().min(MAX_VISIBLE_PARTITIONS)
                 ),
@@ -246,8 +250,14 @@ fn partition_metadata_status(
         (PulseStatus::Unavailable, "Leader 未知")
     } else if partition.replicas.is_empty() {
         (PulseStatus::Unavailable, "副本信息未知")
-    } else if partition.replicas.iter().all(|id| partition.isr.contains(id))
-        && partition.isr.iter().all(|id| partition.replicas.contains(id))
+    } else if partition
+        .replicas
+        .iter()
+        .all(|id| partition.isr.contains(id))
+        && partition
+            .isr
+            .iter()
+            .all(|id| partition.replicas.contains(id))
     {
         (PulseStatus::Current, "ISR 覆盖全部副本")
     } else {
