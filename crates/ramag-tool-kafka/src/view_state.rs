@@ -414,6 +414,7 @@ impl KafkaView {
             connect_error: None,
             ksqldb,
             acl_cancelled: None,
+            message_mode: KafkaMessageMode::default(),
             message_page: None,
             message_tail_records: VecDeque::new(),
             message_tail_bytes: 0,

@@ -1,5 +1,5 @@
 impl KafkaView {
-    pub(super) fn render_messages(
+    pub(super) fn render_message_history(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -87,6 +87,8 @@ impl KafkaView {
             v_flex()
                 .id("kafka-message-loading")
                 .debug_selector(|| "kafka-message-loading".into())
+                .role(gpui_kit::Role::Status)
+                .aria_label("正在读取历史消息")
                 .flex_1()
                 .min_h_0()
                 .child(table)
@@ -94,17 +96,17 @@ impl KafkaView {
                 .into_any_element()
         } else if let Some(page) = page {
             if page.records.is_empty() {
-                v_flex()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child("扫描范围内没有消息"),
-                    )
-                    .into_any_element()
+                super::render_message_workspace::message_state_hint(
+                    "kafka-history-empty",
+                    ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                    "无匹配消息",
+                    if page.truncated {
+                        "已达到扫描预算，当前扫描未返回匹配消息。"
+                    } else {
+                        "本次扫描未返回匹配消息。"
+                    },
+                    cx,
+                )
             } else {
                 let page_start = current_page.saturating_mul(self.message_page_size);
                 let page_end = page_start
@@ -200,19 +202,13 @@ impl KafkaView {
                     .into_any_element()
             }
         } else {
-            v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .child(Icon::new(IconName::Search).text_color(theme.muted_foreground))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("设置范围后读取消息"),
-                )
-                .into_any_element()
+            super::render_message_workspace::message_state_hint(
+                "kafka-history-not-read",
+                ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                "尚无读取结果",
+                "设置 Topic、Partition 和范围后读取消息。",
+                cx,
+            )
         };
         let detail = if self.loading_messages {
             let skeleton = skeleton_detail_panel(&theme, 118.0, 210.0, 6, &[None, Some(128.0)]);
@@ -238,15 +234,14 @@ impl KafkaView {
                         .when(compact, |view| view.w_full().flex_1().min_w_0())
                         .when(!compact, |view| view.w(px(360.0)).flex_none())
                         .min_h_0()
-                        .items_center()
-                        .justify_center()
-                        .px(px(20.0))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child("选择一条消息查看完整预览"),
-                        )
+                        .min_w_0()
+                        .child(super::render_message_workspace::message_state_hint(
+                            "kafka-history-detail-empty",
+                            ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                            "尚未选择",
+                            "选择一条消息查看完整预览。",
+                            cx,
+                        ))
                         .into_any_element()
                 })
         };
@@ -254,8 +249,8 @@ impl KafkaView {
             self.render_message_pagination(page.records.len(), current_page, page_count, cx)
         });
         v_flex()
-            .id("kafka-messages")
-            .debug_selector(|| "kafka-messages".into())
+            .id("kafka-message-history")
+            .debug_selector(|| "kafka-message-history".into())
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -263,14 +258,9 @@ impl KafkaView {
                 page.overflow_y_scroll()
                     .track_scroll(&self.message_page_scroll)
             })
-            .p(px(18.0))
-            .gap(px(12.0))
+            .p(px(14.0))
+            .gap(px(10.0))
             .child(self.render_message_controls(window, cx))
-            .child(self.render_message_producer(window, cx))
-            .when(
-                self.selected_topic.is_some() || !value(&self.topic_input, cx).is_empty(),
-                |page| page.child(self.render_message_tail_panel(window, cx)),
-            )
             .child(
                 h_flex()
                     .flex_1()

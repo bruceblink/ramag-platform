@@ -145,6 +145,35 @@ enum KafkaSection {
     Config,
 }
 
+/// Presentation-only mode; switching never starts or cancels a Kafka operation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum KafkaMessageMode {
+    #[default]
+    Browse,
+    Live,
+    Produce,
+}
+
+impl KafkaMessageMode {
+    const ALL: [Self; 3] = [Self::Browse, Self::Live, Self::Produce];
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Browse => "历史浏览",
+            Self::Live => "实时消费",
+            Self::Produce => "消息发送",
+        }
+    }
+
+    const fn selector(self) -> &'static str {
+        match self {
+            Self::Browse => "kafka-message-mode-browse",
+            Self::Live => "kafka-message-mode-live",
+            Self::Produce => "kafka-message-mode-produce",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum KafkaRangeMode {
     Offset,
@@ -253,6 +282,7 @@ pub struct KafkaView {
     connect_error: Option<String>,
     ksqldb: KafkaKsqlDbState,
     acl_cancelled: Option<Arc<AtomicBool>>,
+    message_mode: KafkaMessageMode,
     message_page: Option<KafkaMessagePage>,
     message_tail_records: VecDeque<KafkaMessageRecord>,
     message_tail_bytes: u64,
@@ -450,6 +480,7 @@ mod render_consumer_groups;
 mod render_main;
 mod render_message_detail;
 mod render_message_tail;
+mod render_message_workspace;
 mod render_messages;
 mod render_metrics;
 mod render_metrics_partition;

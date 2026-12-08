@@ -155,19 +155,42 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let (message, is_error) = notice;
-        ramag_ui::pulse_ui::pulse_status_notice(
-            if is_error {
-                ramag_ui::pulse_ui::PulseStatus::Failed
-            } else {
-                ramag_ui::pulse_ui::PulseStatus::Current
-            },
-            message,
-            cx,
-        )
-        .id("kafka-notice")
-        .w_full()
-        .flex_none()
-        .px(px(22.0))
-        .py(px(8.0))
+        let (status, label, role) = if is_error {
+            (
+                ramag_ui::pulse_ui::PulseStatus::Failed,
+                "失败",
+                gpui_kit::Role::Alert,
+            )
+        } else {
+            (
+                ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                "提示",
+                gpui_kit::Role::Status,
+            )
+        };
+        v_flex()
+            .id("kafka-notice-scroll")
+            .debug_selector(|| "kafka-notice-scroll".into())
+            .w_full()
+            .min_w_0()
+            .max_h(px(112.0))
+            .flex_none()
+            .overflow_y_scroll()
+            .px(px(14.0))
+            .py(px(6.0))
+            .child(
+                ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                    status,
+                    label,
+                    message.clone(),
+                    cx,
+                )
+                .id("kafka-notice")
+                .debug_selector(|| "kafka-notice".into())
+                .role(role)
+                .aria_label(message)
+                .flex_none()
+                .whitespace_normal(),
+            )
     }
 }

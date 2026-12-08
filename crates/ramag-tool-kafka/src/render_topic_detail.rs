@@ -196,6 +196,7 @@ impl KafkaView {
                     .when(compact, |button| button.w_full())
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.section = KafkaSection::Messages;
+                        this.message_mode = KafkaMessageMode::Browse;
                         cx.notify();
                     })),
             )
