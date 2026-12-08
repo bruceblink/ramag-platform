@@ -103,11 +103,26 @@ jobs:
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
+        timeout-minutes: 12
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
+          # Hosted Ubuntu images use a regional EC2 mirror list. Prefer the
+          # official HTTPS archive: the previous run spent 50 minutes retrying
+          # the regional mirror while archive.ubuntu.com served the same files.
+          # Preserve the configured suites, components and archive signatures.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' |
+              sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          fi
+          apt_options=(
+            -o Acquire::Retries=2
+            -o Acquire::http::Timeout=20
+            -o Acquire::https::Timeout=20
+            -o Acquire::Languages=none
+          )
+          sudo apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update
+          sudo apt-get "${apt_options[@]}" install --yes --no-install-recommends \
             build-essential \
             bsdiff \
             clang \
