@@ -146,8 +146,9 @@ fn kafka_long_runtime_error_scrolls_without_moving_retry(cx: &mut TestAppContext
         let host = cx.new(|_| KafkaRuntimeTestHost { view });
         gpui_kit::component::Root::new(host, window, cx)
     });
+    assert!(entity.is_some(), "Kafka runtime fixture");
     let Some(view) = entity else {
-        panic!("Kafka runtime fixture");
+        return;
     };
     cx.run_until_parked();
     let message = "模拟 Kafka 元数据同步失败，请检查网络和认证。\n".repeat(180);
@@ -166,9 +167,21 @@ fn kafka_long_runtime_error_scrolls_without_moving_retry(cx: &mut TestAppContext
             cx.notify();
         });
         cx.run_until_parked();
-        let viewport = cx.debug_bounds("kafka-runtime-error-scroll").unwrap();
-        let notice = cx.debug_bounds("kafka-runtime-error-message").unwrap();
-        let retry = cx.debug_bounds("kafka-runtime-retry").unwrap();
+        let viewport = cx.debug_bounds("kafka-runtime-error-scroll");
+        assert!(viewport.is_some(), "Missing kafka-runtime-error-scroll");
+        let Some(viewport) = viewport else {
+            return;
+        };
+        let notice = cx.debug_bounds("kafka-runtime-error-message");
+        assert!(notice.is_some(), "Missing kafka-runtime-error-message");
+        let Some(notice) = notice else {
+            return;
+        };
+        let retry = cx.debug_bounds("kafka-runtime-retry");
+        assert!(retry.is_some(), "Missing kafka-runtime-retry");
+        let Some(retry) = retry else {
+            return;
+        };
         assert!(viewport.size.height > px(0.0));
         assert!(viewport.size.height <= px(112.0));
         assert!(notice.size.height > viewport.size.height);
@@ -182,7 +195,11 @@ fn kafka_long_runtime_error_scrolls_without_moving_retry(cx: &mut TestAppContext
             ..Default::default()
         });
         cx.run_until_parked();
-        let scrolled = cx.debug_bounds("kafka-runtime-error-message").unwrap();
+        let scrolled = cx.debug_bounds("kafka-runtime-error-message");
+        assert!(scrolled.is_some(), "Missing kafka-runtime-error-message");
+        let Some(scrolled) = scrolled else {
+            return;
+        };
         assert!(scrolled.origin.y < notice.origin.y);
         assert_eq!(cx.debug_bounds("kafka-runtime-retry"), Some(retry));
         view.read_with(cx, |view, _| {
