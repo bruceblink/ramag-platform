@@ -50,6 +50,13 @@ pub(crate) fn consumer_member_row(
         .collect::<Vec<_>>();
     let assignment_text = if assignments.is_empty() {
         "没有分配".to_owned()
+    } else if assignments.len() < member.assigned_partitions.len() {
+        format!(
+            "{}（显示 {} / {}）",
+            assignments.join(", "),
+            assignments.len(),
+            member.assigned_partitions.len()
+        )
     } else {
         assignments.join(", ")
     };
@@ -97,7 +104,7 @@ pub(crate) fn consumer_member_row(
                 .min_w_0()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .truncate()
+                .whitespace_normal()
                 .child(format!("Member ID：{}", member.member_id)),
         )
         .child(
@@ -106,7 +113,7 @@ pub(crate) fn consumer_member_row(
                 .text_color(theme.muted_foreground)
                 .w_full()
                 .min_w_0()
-                .truncate()
+                .whitespace_normal()
                 .child(format!("分配：{assignment_text}")),
         )
 }
@@ -179,4 +186,60 @@ pub(crate) fn empty_group_message(
         .text_xs()
         .text_color(theme.muted_foreground)
         .child(message)
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct LagSummary {
+    pub(super) known: usize,
+    pub(super) unknown: usize,
+    pub(super) negative: usize,
+    pub(super) total: i128,
+}
+
+/// Aggregate only non-negative reported Lag, not the size of the displayed subset.
+pub(super) fn summarize_lag(
+    offsets: &[ramag_domain::entities::KafkaConsumerGroupOffset],
+) -> LagSummary {
+    let mut summary = LagSummary::default();
+    for offset in offsets {
+        match offset.lag {
+            Some(value) if value >= 0 => {
+                summary.known += 1;
+                summary.total += i128::from(value);
+            }
+            Some(_) => summary.negative += 1,
+            None => summary.unknown += 1,
+        }
+    }
+    summary
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lag_summary_separates_zero_unknown_negative_and_large_values() {
+        let offsets = [Some(0), None, Some(-1), Some(i64::MAX), Some(i64::MAX)]
+            .into_iter()
+            .enumerate()
+            .map(|(index, lag)| ramag_domain::entities::KafkaConsumerGroupOffset {
+                topic: format!("events-{index}"),
+                partition: 0,
+                committed_offset: None,
+                end_offset: None,
+                lag,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            summarize_lag(&offsets),
+            LagSummary {
+                known: 3,
+                unknown: 1,
+                negative: 1,
+                total: i128::from(i64::MAX) * 2,
+            }
+        );
+        assert_eq!(summarize_lag(&[]), LagSummary::default());
+    }
 }
