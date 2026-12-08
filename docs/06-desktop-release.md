@@ -186,11 +186,11 @@ Desktop Release 收到 v* 标签或手动输入的标签
   → 发布四个完整安装包及可用的差分包
 ```
 
-Desktop CI 对拉取请求及 main 的代码变更执行同一质量门禁。共享源码检查先执行格式和源码规范检查；三个平台再执行严格 Clippy 全目标检查、可选 UI profiler 检查和测试、平台测试及适用的原生窗口冒烟测试。Clippy 已包含相同目标的类型检查，不再单独重复执行 `cargo check-all`。Windows 仍执行独立 MSVC 验证和 Windows 专项测试。
+Desktop CI 对拉取请求及 main 的代码变更执行同一质量门禁。共享源码检查先执行格式和源码规范检查；三个平台再执行严格 Clippy 全目标检查、可选 UI profiler 编译检查、平台测试及适用的原生窗口冒烟测试。Linux 每次运行 7 项平台无关的 profiler 合成数据与纯逻辑测试；macOS 和 Windows 在手动完整验收（包括打包）中补跑同一专项测试。普通 PR 和 main 不在这两个平台重复执行 profiler 测试。Clippy 已包含相同目标的类型检查，不再单独重复执行 `cargo check-all`。Linux 和 macOS 保留完整工作区测试，并优先复用工作区测试构建的 `target/debug/examples/ui-preview` 进行原生窗口冒烟测试；只有该程序未生成时才单独编译。Windows 保留独立 MSVC 验证，将原四个专项测试目标合并为一次 Cargo 调用（同时覆盖 ramag-app 的库测试），避免反复解析不同依赖特性组合。三个平台均保留独立的隔离系统凭据存储测试。
 
 仅当在 main 手动触发 Desktop CI 并明确启用 `build_packages` 时，各平台在质量检查成功后打包、验证并上传产物，保留 14 天。普通质量运行与打包运行使用不同并发组；普通提交不会取消正式打包任务。发布 profile、原有安装包结构、SHA-256、标签和发布权限不变。
 
-CI 使用固定提交的 `Swatinem/rust-cache` 缓存外部 Rust 依赖及其编译中间产物，按平台、实际 Rust 工具链和 Cargo 配置、依赖状态区分。仅成功的 main 普通质量任务保存缓存；PR 和打包任务只恢复缓存。开发及测试 profile 在 CI 中关闭调试符号和增量编译，避免跨 Runner 转移大型中间状态。正式 release profile 不变。首次迁移为冷缓存，不能用首次耗时或历史结果声称优化已达标。
+CI 使用固定提交的 `Swatinem/rust-cache` 缓存外部 Rust 依赖及其编译中间产物，按平台、实际 Rust 工具链和 Cargo 配置、依赖状态区分。成功的 main 普通质量任务与同仓库 PR 可保存缓存；PR 缓存由 GitHub 限定在该 PR 的合并引用范围，不会覆盖 main 缓存。外部 fork PR 和打包任务只恢复缓存；失败任务不保存缓存。开发及测试 profile 在 CI 中关闭调试符号和增量编译，避免跨 Runner 转移大型中间状态。正式 release profile 不变。首次迁移为冷缓存，不能用首次耗时或历史结果声称优化已达标。2026-12-08 的首次迁移运行 #48076910264 在三个平台均未命中缓存：macOS 21m46s、Windows 17m57s、Linux 13m57s。macOS 工作区测试编译 7m27s、随后原生冒烟入口重复编译 2m20s；Windows 四条专项测试命令的合计步骤耗时 7m00s。以同一任务范围的后续冷、热缓存运行验证新策略；专项测试调度变更与编译缓存收益分别统计。
 
 Desktop Release 从同一仓库查找 `main` 上目标提交的成功 CI。只有同一次运行包含有效的三平台产物，才会下载并核验。发布任务在 `desktop-release` 环境中运行，拥有读取 Actions 和发布 Release 的权限。发布阶段复用安装包，编译只在 CI 执行。
 
