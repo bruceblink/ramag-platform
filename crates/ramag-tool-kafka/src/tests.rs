@@ -581,3 +581,5 @@ mod visual_shell_tests;
 mod visual_tests;
 #[path = "visual_topic_tests.rs"]
 mod visual_topic_tests;
+#[path = "visual_workbench_tests.rs"]
+mod visual_workbench_tests;

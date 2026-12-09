@@ -2293,9 +2293,25 @@ PR #18 经 Rebase 合并至 `757fe7e0179853cd6e01de213afe5d35a184b093`，已合�
 列表和详情独立滚动；长值完整详情、窄窗口和双主题纳入回归。
 2026-12-09，Sprite Linux 基于 `757fe7e0` 复验：`cargo fmt-check`、`cargo clippy-all`、
 `make size-check log-check`、`git diff --check`、`cargo test --locked -p ramag-tool-kafka -- --test-threads=1` 全部通过；
-53 项测试通过，0 失败、0 忽略。三平台 PR CI、真实 Broker 配置修改及原生窗口专项验收仍待完成。
+53 项测试通过，0 失败、0 忽略。
+[Desktop CI #48221735587](https://github.com/bruceblink/ramag-platform/actions/runs/48221735587)
+源码质量及 Linux/macOS/Windows 三平台门禁通过；PR #19 经 Rebase 合并至 `4bf3abe182401ceccbca868eb62c45b590d3a1b7`，远端开发分支已删除。
+真实 Broker 配置修改及原生窗口专项验收仍待完成。
 最后切片（KUI-9）：Kafka 工作台整体视觉与交互验收；执行全部阶段回归，分别记录三平台 CI、
 真实服务及原生窗口证据，未取得的证据保持待验证。不改变现有业务接口。
+2026-12-09，基于 `4bf3abe18240` 的跨工作区审查：
+统一进行中的远程写操作互斥及本地配置切换、保存、删除、连接测试和刷新保护；
+Topic、消息、消费者组、ACL 和配置管理写入绑定已保存连接及当前管理权限，拒绝过期确认，
+消息读取和持续消费也使用已保存连接。未保存的连接测试仅反馈草稿结果，不覆盖当前集群快照；
+保存已改变的连接后重置旧快照和任务，删除本地配置后清除其他管理页快照。
+新增异步生产器跨页签回归，验证未保存连接不能重定向、切换后过期确认拒绝和未结束写操作的上下文保护；
+新增九页签、明暗主题、`360x640`、`1024x768`、`1440x900` 的共享外壳回归。
+Sprite Linux（Rust 1.100.1）：`cargo fmt-check`、`cargo clippy-all`、
+`make size-check log-check`、`git diff --check` 通过；Clippy 首次报告测试代码不必要 clone，已修正并完整复验。
+`cargo test --locked -p ramag-tool-kafka -p ramag-ui -- --test-threads=1` 通过，
+Kafka 55 项、共享 UI 212 项，共 267 项，0 失败、0 忽略。
+三平台 PR CI、应用构建及原生预览烟测待记录最终结果；Sprite 无 Docker/Podman，真实 Kafka 服务集成未执行。
+原生窗口视觉对照、系统辅助功能、真实服务及跨 DPI 验收仍保持待验证；不以 headless 结果替代。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。

@@ -48,7 +48,7 @@ impl KafkaView {
 
     pub(super) fn config_write_allowed(&self, key: &str, cx: &App) -> bool {
         !self.config_read_blocked()
-            && self.read_only.allows_admin()
+            && !self.admin_write_blocked()
             && self.config_snapshot_current
             && self.config_error.is_none()
             && self.config_scope_matches(cx)

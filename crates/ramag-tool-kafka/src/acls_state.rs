@@ -63,7 +63,7 @@ impl KafkaView {
     }
 
     pub(crate) fn acl_admin_blocked(&self) -> bool {
-        self.acl_read_blocked() || !self.read_only.allows_admin()
+        self.acl_read_blocked() || self.admin_write_blocked()
     }
 
     pub(crate) fn acl_filter_matches_snapshot(&self, cx: &App) -> bool {
@@ -235,7 +235,7 @@ impl KafkaView {
         if self.acl_admin_blocked() {
             return;
         }
-        let Some(config) = self.selected_config() else {
+        let Some(config) = self.saved_admin_config() else {
             return;
         };
         let acl = match self.current_acl(cx) {
@@ -271,7 +271,7 @@ impl KafkaView {
         if !self.acl_delete_allowed(cx) {
             return;
         }
-        let Some(config) = self.selected_config() else {
+        let Some(config) = self.saved_admin_config() else {
             return;
         };
         let Some(acl) = self.selected_acl.clone() else {
@@ -310,7 +310,7 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) {
         if self.acl_admin_blocked()
-            || self.selected_cluster_id.as_ref() != Some(&config.id)
+            || !self.admin_config_matches(&config)
             || (!create
                 && (!self.acl_delete_allowed(cx) || self.selected_acl.as_ref() != Some(&acl)))
         {
@@ -355,7 +355,9 @@ impl KafkaView {
                             },
                             false,
                         ));
-                        this.load_acls(config, window, cx);
+                        if let Some(saved) = this.selected_config() {
+                            this.load_acls(saved, window, cx);
+                        }
                     }
                     Err(error) => {
                         // A failed transport may have applied the operation remotely.

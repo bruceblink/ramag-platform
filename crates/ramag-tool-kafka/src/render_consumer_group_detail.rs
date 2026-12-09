@@ -20,13 +20,8 @@ impl KafkaView {
             && self.consumer_group_error.is_none()
             && !self.loading_consumer_groups
             && !self.loading_runtime;
-        let reset_disabled = !self.read_only.allows_admin()
-            || !snapshot_current
-            || self.consumer_group_operation
-            || self.topic_operation
-            || self.acl_operation
-            || self.selected_cluster_id.is_none()
-            || group.offsets.is_empty();
+        let reset_disabled =
+            self.admin_write_blocked() || !snapshot_current || group.offsets.is_empty();
         let lag = summarize_lag(&group.offsets);
         let lag_total = if lag.known == 0 {
             "未知".to_owned()

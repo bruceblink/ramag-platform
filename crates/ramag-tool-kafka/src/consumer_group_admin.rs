@@ -43,13 +43,8 @@ impl KafkaView {
             cx.notify();
             return;
         };
-        let config = match self.form_config(cx) {
-            Ok(config) => config,
-            Err(error) => {
-                self.notice = Some((error, true));
-                cx.notify();
-                return;
-            }
+        let Some(config) = self.saved_admin_config() else {
+            return;
         };
         let request = match build_offset_reset_request(&group, target) {
             Ok(request) => request,
@@ -60,6 +55,8 @@ impl KafkaView {
             }
         };
         let group_state = group.state.as_deref().unwrap_or("未知");
+        let profile_id = self.profile_operation_id;
+        let request_id = self.consumer_group_request_id;
         let view = cx.entity();
         let description = format!(
             "集群「{}」中的消费者组「{}」将修改 {} 个 Topic/Partition 的已提交 Offset，目标为{}。当前状态：{}。请先停止该组的消费者；确认后才会调用 Kafka Admin API，执行完成后页面会重新读取快照。",
@@ -76,7 +73,12 @@ impl KafkaView {
             true,
             move |window, app| {
                 view.update(app, |this, cx| {
-                    this.execute_reset_consumer_group_offsets(config, request, window, cx);
+                    if this.profile_operation_id == profile_id
+                        && this.consumer_group_request_id == request_id
+                        && this.selected_consumer_group.as_ref() == Some(&request.group_id)
+                    {
+                        this.execute_reset_consumer_group_offsets(config, request, window, cx);
+                    }
                 });
             },
             window,
@@ -106,11 +108,7 @@ impl KafkaView {
             cx.notify();
             return false;
         }
-        !(self.consumer_group_operation
-            || self.loading_consumer_groups
-            || self.loading_runtime
-            || self.topic_operation
-            || self.acl_operation)
+        !self.admin_write_blocked() && !self.loading_consumer_groups
     }
 
     fn selected_consumer_group_snapshot(&self) -> Option<KafkaConsumerGroup> {
@@ -129,9 +127,7 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.selected_cluster_id.as_ref() != Some(&config.id)
-            || !self.ensure_consumer_group_admin_ready(cx)
-        {
+        if !self.admin_config_matches(&config) || !self.ensure_consumer_group_admin_ready(cx) {
             return;
         }
         self.consumer_group_operation_id = self.consumer_group_operation_id.wrapping_add(1);
