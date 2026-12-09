@@ -92,6 +92,9 @@ fn category_for_code(code: Option<RDKafkaErrorCode>, error: &RdkafkaError) -> Ka
             | RDKafkaErrorCode::Resolve
             | RDKafkaErrorCode::AllBrokersDown
             | RDKafkaErrorCode::BrokerNotAvailable
+            // Leader election and metadata convergence are temporary routing failures.
+            | RDKafkaErrorCode::LeaderNotAvailable
+            | RDKafkaErrorCode::NotLeaderForPartition
             | RDKafkaErrorCode::NetworkException,
         ) => KafkaErrorCategory::Network,
         Some(
@@ -111,6 +114,21 @@ fn category_for_code(code: Option<RDKafkaErrorCode>, error: &RdkafkaError) -> Ka
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partition_leader_errors_allow_manual_recovery() {
+        for code in [
+            RDKafkaErrorCode::LeaderNotAvailable,
+            RDKafkaErrorCode::NotLeaderForPartition,
+        ] {
+            let mapped = map_kafka_error(RdkafkaError::MetadataFetch(code), "read partition");
+            assert!(matches!(
+                mapped,
+                DomainError::Kafka(error)
+                    if error.category == KafkaErrorCategory::Network && error.retryable
+            ));
+        }
+    }
 
     #[test]
     fn maps_common_error_categories_without_raw_credentials() {

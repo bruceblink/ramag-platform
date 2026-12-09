@@ -83,11 +83,9 @@ fn poll_acl_event_with_cancel(
             )
         };
         if event.is_null() {
-            ensure_acl_not_cancelled(cancelled, operation)?;
-            return Err(DomainError::Kafka(
-                KafkaError::new(KafkaErrorCategory::Timeout, operation, "Kafka ACL 请求超时")
-                    .retryable(true),
-            ));
+            // A poll slice elapsed, not necessarily the request deadline.
+            // Recheck cancellation and the remaining budget before polling again.
+            continue;
         }
         let event = NativeEvent(event);
         ensure_acl_not_cancelled(cancelled, operation)?;
@@ -336,4 +334,58 @@ pub(super) fn delete_acl_native(
     let response = unsafe { *responses };
     let error = unsafe { rdkafka::bindings::rd_kafka_DeleteAcls_result_response_error(response) };
     map_native_acl_error(error, "删除 Kafka ACL")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_acl_queue_waits_until_request_deadline()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let admin: AdminClient<DefaultClientContext> = rdkafka::ClientConfig::new().create()?;
+        let queue = unsafe { rdkafka::bindings::rd_kafka_queue_new(admin.inner().native_ptr()) };
+        assert!(!queue.is_null());
+        let queue = NativeQueue(queue);
+        let budget = Duration::from_millis(250);
+        let started = Instant::now();
+        let result = poll_acl_event(
+            &queue,
+            budget,
+            rdkafka::bindings::RD_KAFKA_EVENT_DESCRIBEACLS_RESULT,
+            "test ACL timeout",
+        );
+        assert!(
+            matches!(result, Err(DomainError::Kafka(error)) if error.category == KafkaErrorCategory::Timeout)
+        );
+        assert!(started.elapsed() >= budget);
+        Ok(())
+    }
+
+    #[test]
+    fn acl_queue_observes_cancellation_during_empty_polls()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let admin: AdminClient<DefaultClientContext> = rdkafka::ClientConfig::new().create()?;
+        let queue = unsafe { rdkafka::bindings::rd_kafka_queue_new(admin.inner().native_ptr()) };
+        assert!(!queue.is_null());
+        let queue = NativeQueue(queue);
+        let cancelled = AtomicBool::new(false);
+        let result = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(150));
+                cancelled.store(true, Ordering::Release);
+            });
+            poll_acl_event_with_cancel(
+                &queue,
+                Duration::from_secs(2),
+                rdkafka::bindings::RD_KAFKA_EVENT_DESCRIBEACLS_RESULT,
+                "test ACL cancellation",
+                &cancelled,
+            )
+        });
+        assert!(
+            matches!(result, Err(DomainError::Kafka(error)) if error.category == KafkaErrorCategory::Cancelled)
+        );
+        Ok(())
+    }
 }

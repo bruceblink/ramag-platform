@@ -120,7 +120,8 @@ fn poll_alter_result(queue: &NativeQueue, request_timeout: Duration) -> Result<(
             )
         };
         if event.is_null() {
-            return Err(timeout_error());
+            // A poll slice is shorter than the total request budget.
+            continue;
         }
         let event = NativeEvent(event);
         let event_type = unsafe { rdkafka::bindings::rd_kafka_event_type(event.0) };
@@ -214,5 +215,27 @@ impl Drop for NativeAlterConsumerGroupOffsets {
         if !self.0.is_null() {
             unsafe { rdkafka::bindings::rd_kafka_AlterConsumerGroupOffsets_destroy(self.0) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_offset_queue_waits_until_request_deadline()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let admin: AdminClient<DefaultClientContext> = rdkafka::ClientConfig::new().create()?;
+        let queue = unsafe { rdkafka::bindings::rd_kafka_queue_new(admin.inner().native_ptr()) };
+        assert!(!queue.is_null());
+        let queue = NativeQueue(queue);
+        let budget = Duration::from_millis(250);
+        let started = Instant::now();
+        let result = poll_alter_result(&queue, budget);
+        assert!(
+            matches!(result, Err(DomainError::Kafka(error)) if error.category == KafkaErrorCategory::Timeout)
+        );
+        assert!(started.elapsed() >= budget);
+        Ok(())
     }
 }

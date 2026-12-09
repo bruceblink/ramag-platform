@@ -1,6 +1,5 @@
 #![cfg(feature = "cmake-build")]
 #![allow(clippy::panic)]
-use chrono::{Duration, Utc};
 use ramag_domain::entities::{
     KafkaClusterConfig, KafkaConsumerGroupOffsetReset, KafkaConsumerGroupOffsetResetRequest,
     KafkaMessageHeader, KafkaMessageProduceRequest, KafkaMessageQuery, KafkaMessageSearchField,
@@ -22,6 +21,8 @@ const FIXTURE_TOPIC: &str = "ramag.integration.messages";
 mod docker_broker_metrics;
 #[path = "support/docker_ksqldb.rs"]
 mod docker_ksqldb;
+#[path = "support/docker_message_time.rs"]
+mod docker_message_time;
 #[path = "support/docker_schema_registry.rs"]
 mod docker_schema_registry;
 /// Returns the Docker broker address, or skips the test when the dedicated
@@ -208,28 +209,7 @@ fn docker_kafka_reads_and_searches_seeded_fixture() {
             .all(|record| record.topic == FIXTURE_TOPIC)
     );
 
-    let time_scan = KafkaMessageQuery::by_time(
-        FIXTURE_TOPIC,
-        vec![0, 1, 2],
-        Utc::now() - Duration::minutes(5),
-        Some(Utc::now() + Duration::minutes(5)),
-    )
-    .with_limits(10, 1024 * 1024, 30, 3);
-    let time_page_result = smol::block_on(driver.read_messages(&config, &time_scan));
-    assert!(
-        time_page_result.is_ok(),
-        "the Docker fixture should be readable by time: {time_page_result:?}"
-    );
-    let Ok(time_page) = time_page_result else {
-        return;
-    };
-    assert!((1..=10).contains(&time_page.records.len()));
-    assert!(
-        time_page
-            .records
-            .iter()
-            .all(|record| record.timestamp.is_some())
-    );
+    docker_message_time::assert_time_range(&driver, &config, &page.records[0]);
 
     let search_scan = KafkaMessageQuery::by_offset(FIXTURE_TOPIC, vec![0, 1, 2], 0, None)
         .with_limits(5_000, 32 * 1024 * 1024, 60, 3);
