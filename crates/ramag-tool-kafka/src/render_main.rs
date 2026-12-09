@@ -106,13 +106,7 @@ impl KafkaView {
                                         .small()
                                         .icon(IconName::CircleCheck)
                                         .label("测试连接")
-                                        .disabled(
-                                            self.testing
-                                                || self.saving
-                                                || self.deleting
-                                                || self.topic_operation
-                                                || self.acl_operation,
-                                        )
+                                        .disabled(self.profile_action_blocked())
                                         .on_click(cx.listener(
                                             |this, _: &ClickEvent, window, cx| {
                                                 this.test_connection(window, cx);
@@ -130,11 +124,7 @@ impl KafkaView {
                                     .disabled(
                                         self.loading_runtime
                                             || selected.is_none()
-                                            || self.testing
-                                            || self.saving
-                                            || self.deleting
-                                            || self.topic_operation
-                                            || self.acl_operation,
+                                            || self.profile_action_blocked(),
                                     )
                                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                         this.retry_runtime(window, cx);

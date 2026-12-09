@@ -270,12 +270,7 @@ impl KafkaView {
                                 .disabled(
                                     self.loading_runtime
                                         || self.selected_cluster_id.is_none()
-                                        || self.testing
-                                        || self.saving
-                                        || self.deleting
-                                        || self.topic_operation
-                                        || self.acl_operation
-                                        || self.consumer_group_operation,
+                                        || self.profile_action_blocked(),
                                 )
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                     this.retry_runtime(window, cx);

@@ -19,15 +19,7 @@ impl KafkaView {
             cx.notify();
             return false;
         }
-        !(self.producing
-            || self.loading_runtime
-            || self.testing
-            || self.saving
-            || self.deleting
-            || self.topic_operation
-            || self.acl_operation
-            || self.consumer_group_operation
-            || self.updating_config)
+        !self.admin_write_blocked()
     }
 
     /// 从消息生产表单构造一个有界请求；Value 作为 UTF-8 文本转成原始字节。
@@ -65,13 +57,8 @@ impl KafkaView {
         if !self.ensure_message_produce_ready(cx) {
             return;
         }
-        let config = match self.form_config(cx) {
-            Ok(config) => config,
-            Err(error) => {
-                self.notice = Some((error, true));
-                cx.notify();
-                return;
-            }
+        let Some(config) = self.saved_admin_config() else {
+            return;
         };
         let request = match self.build_message_produce_request(cx) {
             Ok(request) => request,
@@ -105,6 +92,7 @@ impl KafkaView {
             value_summary,
             request.value.len(),
         );
+        let profile_id = self.profile_operation_id;
         let view = cx.entity();
         ramag_ui::open_confirm(
             "发送 Kafka 消息？",
@@ -113,7 +101,9 @@ impl KafkaView {
             true,
             move |window, app| {
                 view.update(app, |this, cx| {
-                    this.execute_message_produce(config, request, window, cx);
+                    if this.profile_operation_id == profile_id {
+                        this.execute_message_produce(config, request, window, cx);
+                    }
                 });
             },
             window,
@@ -128,7 +118,7 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.producing {
+        if !self.admin_config_matches(&config) {
             return;
         }
         self.producing = true;
@@ -192,17 +182,7 @@ impl KafkaView {
         let theme = cx.theme().clone();
         let compact = kafka_main_content_width(window) < 760.0;
         let input_disabled = self.producing;
-        let action_disabled = self.selected_cluster_id.is_none()
-            || !self.read_only.allows_admin()
-            || self.producing
-            || self.loading_runtime
-            || self.testing
-            || self.saving
-            || self.deleting
-            || self.topic_operation
-            || self.acl_operation
-            || self.consumer_group_operation
-            || self.updating_config;
+        let action_disabled = self.admin_write_blocked();
         let target_row = h_flex()
             .w_full()
             .min_w_0()

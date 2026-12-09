@@ -3,7 +3,7 @@ use super::*;
 
 impl KafkaView {
     pub(super) fn delete_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.deleting || self.saving || self.testing {
+        if self.profile_action_blocked() {
             return;
         }
         let Some(id) = self.selected_cluster_id.clone() else {
@@ -35,11 +35,7 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.deleting
-            || self.saving
-            || self.testing
-            || self.selected_cluster_id.as_ref() != Some(&id)
-        {
+        if self.profile_action_blocked() || self.selected_cluster_id.as_ref() != Some(&id) {
             return;
         }
         self.profile_operation_id = self.profile_operation_id.wrapping_add(1);
@@ -66,6 +62,12 @@ impl KafkaView {
                         this.invalidate_produce_operation();
                         this.invalidate_consumer_group_request();
                         this.clear_schema_registry_snapshot();
+                        this.clear_connect_snapshot();
+                        this.reset_ksqldb_query();
+                        this.invalidate_config_request();
+                        this.invalidate_consumer_group_operation();
+                        set_value(&this.config_value, "", _window, cx);
+                        set_value(&this.config_resource_name, "", _window, cx);
                         this.clusters.retain(|cluster| cluster.id != id);
                         this.selected_cluster_id = None;
                         this.selected_topic = None;

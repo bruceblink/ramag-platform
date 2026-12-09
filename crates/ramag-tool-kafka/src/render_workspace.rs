@@ -152,7 +152,7 @@ impl KafkaView {
                     .small()
                     .icon(IconName::Check)
                     .label("保存")
-                    .disabled(self.saving || self.testing || self.deleting || self.acl_operation)
+                    .disabled(self.profile_action_blocked())
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.save_profile(window, cx);
                     })),
@@ -164,9 +164,7 @@ impl KafkaView {
                         .small()
                         .icon(IconName::Delete)
                         .tooltip("删除本地配置")
-                        .disabled(
-                            self.saving || self.testing || self.deleting || self.acl_operation,
-                        )
+                        .disabled(self.profile_action_blocked())
                         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.delete_profile(window, cx);
                         })),

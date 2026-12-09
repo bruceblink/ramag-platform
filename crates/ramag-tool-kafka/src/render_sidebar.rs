@@ -125,7 +125,7 @@ impl KafkaView {
                                 .icon(IconName::Plus)
                                 .label("新建")
                                 .tooltip("新建集群配置")
-                                .disabled(self.saving || self.testing || self.deleting)
+                                .disabled(self.profile_action_blocked())
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                     this.close_cluster_dialog(window, cx);
                                     this.new_profile(window, cx);
@@ -217,7 +217,7 @@ impl KafkaView {
                     .small()
                     .icon(ramag_ui::icons::refresh_cw())
                     .label("重试")
-                    .disabled(self.loading_clusters)
+                    .disabled(self.loading_clusters || self.profile_action_blocked())
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.retry_cluster_load(window, cx);
                     })),
@@ -259,7 +259,7 @@ impl KafkaView {
         let palette = ramag_ui::pulse_ui::pulse_palette(cx);
         let row_id = SharedString::from(format!("kafka-cluster-row-{}", cluster.id));
         let id = cluster.id.clone();
-        let profile_operation_active = self.saving || self.testing || self.deleting;
+        let profile_operation_active = self.profile_action_blocked();
         let endpoints = cluster.bootstrap_servers.join(", ");
         let state_label = if !selected {
             "本地配置"

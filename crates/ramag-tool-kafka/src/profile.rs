@@ -36,6 +36,9 @@ impl KafkaView {
 
     /// 重新读取本地配置；每次读取都有独立代次，重复触发时只接受最后一次结果。
     pub(super) fn load_clusters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.profile_action_blocked() {
+            return;
+        }
         self.cluster_request_id = self.cluster_request_id.wrapping_add(1);
         let request_id = self.cluster_request_id;
         self.loading_clusters = true;
@@ -78,7 +81,7 @@ impl KafkaView {
     }
 
     pub(super) fn retry_cluster_load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.loading_clusters {
+        if self.loading_clusters || self.profile_action_blocked() {
             return;
         }
         self.load_clusters(window, cx);
@@ -87,14 +90,7 @@ impl KafkaView {
 
     /// 重新读取当前已保存集群的 Broker 元数据和 Topic；草稿或并发操作不会触发请求。
     pub(super) fn retry_runtime(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.loading_runtime
-            || self.testing
-            || self.saving
-            || self.deleting
-            || self.topic_operation
-            || self.acl_operation
-            || self.consumer_group_operation
-        {
+        if self.loading_runtime || self.profile_action_blocked() {
             return;
         }
         let Some(config) = self.selected_config() else {
@@ -128,6 +124,9 @@ impl KafkaView {
     }
 
     pub(super) fn new_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.profile_action_blocked() {
+            return;
+        }
         self.invalidate_profile_operation();
         self.invalidate_runtime_request();
         self.invalidate_message_request();
@@ -226,6 +225,9 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.profile_action_blocked() {
+            return;
+        }
         let Some(config) = self.cluster_by_id(&id).cloned() else {
             return;
         };
@@ -327,7 +329,7 @@ impl KafkaView {
     }
 
     pub(super) fn save_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.saving || self.testing || self.deleting {
+        if self.profile_action_blocked() {
             return;
         }
         let config = match self.form_config(cx) {
@@ -338,6 +340,13 @@ impl KafkaView {
                 return;
             }
         };
+        let connection_changed = self.selected_config().is_none_or(|mut saved| {
+            // Names, remarks and the local read-only switch do not change resource identity.
+            saved.name = config.name.clone();
+            saved.remark = config.remark.clone();
+            saved.read_only = config.read_only;
+            saved != config
+        });
         let service = self.service.clone();
         let id = config.id.clone();
         let name = config.name.clone();
@@ -348,7 +357,7 @@ impl KafkaView {
         self.notice = Some(("正在保存本地加密配置…".into(), false));
         cx.spawn_in(window, async move |this, cx| {
             let result = service.save_cluster(&config).await;
-            let _ = this.update_in(cx, |this, _window, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 if !request_matches(
                     this.profile_operation_id,
                     operation_id,
@@ -367,7 +376,15 @@ impl KafkaView {
                         } else {
                             this.clusters.push(config);
                         }
-                        this.selected_cluster_id = Some(id);
+                        this.selected_cluster_id = Some(id.clone());
+                        if connection_changed {
+                            // A changed saved connection invalidates all former-cluster results,
+                            // including ongoing reads and live message consumption.
+                            let section = this.section;
+                            this.select_cluster(id, window, cx);
+                            this.section = section;
+                            this.workspace_tabs_scroll.scroll_to_item(section.index());
+                        }
                         this.clear_schema_registry_snapshot();
                         this.clear_connect_snapshot();
                         this.invalidate_config_request();
@@ -388,7 +405,7 @@ impl KafkaView {
     }
 
     pub(super) fn test_connection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.testing || self.saving || self.deleting {
+        if self.profile_action_blocked() {
             return;
         }
         let config = match self.form_config(cx) {
@@ -424,12 +441,25 @@ impl KafkaView {
                 this.testing = false;
                 match result {
                     Ok(()) => {
-                        this.notice = Some(("连接成功；正在读取集群元数据和 Topic…".into(), false));
-                        this.load_runtime(config, window, cx);
+                        if this.saved_admin_config().as_ref() == Some(&config) {
+                            this.notice =
+                                Some(("连接成功；正在读取集群元数据和 Topic…".into(), false));
+                            this.load_runtime(config, window, cx);
+                        } else {
+                            // A draft connection test must not replace the saved cluster's data.
+                            this.notice =
+                                Some(("草稿连接测试成功；保存后才能读取该集群快照".into(), false));
+                        }
                     }
                     Err(error) => {
-                        this.mark_runtime_failure("连接 Kafka", &error);
-                        this.notice = Some((format!("连接失败：{}", error.user_message()), true));
+                        if this.saved_admin_config().as_ref() == Some(&config) {
+                            this.mark_runtime_failure("连接 Kafka", &error);
+                            this.notice =
+                                Some((format!("连接失败：{}", error.user_message()), true));
+                        } else {
+                            this.notice =
+                                Some((format!("草稿连接测试失败：{}", error.user_message()), true));
+                        }
                     }
                 }
                 cx.notify();

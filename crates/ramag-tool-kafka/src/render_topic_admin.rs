@@ -14,12 +14,7 @@ impl KafkaView {
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let expanded = self.topic_create_form_visible();
-        let admin_disabled = !self.read_only.allows_admin()
-            || self.selected_cluster_id.is_none()
-            || self.topic_operation
-            || self.loading_runtime
-            || self.saving
-            || self.deleting;
+        let admin_disabled = self.admin_write_blocked();
         let (status, label) = if self.topic_operation {
             (PulseStatus::Warming, "操作进行中")
         } else if self.read_only.allows_admin() {

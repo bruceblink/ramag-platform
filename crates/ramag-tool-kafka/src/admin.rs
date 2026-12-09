@@ -1,6 +1,40 @@
 use super::*;
 
 impl KafkaView {
+    /// Non-cancellable remote mutations must keep their initiating context
+    /// until the result is received. Switching tabs alone remains allowed.
+    pub(super) fn remote_write_active(&self) -> bool {
+        self.producing
+            || self.topic_operation
+            || self.consumer_group_operation
+            || self.acl_operation
+            || self.updating_config
+    }
+
+    pub(super) fn profile_action_blocked(&self) -> bool {
+        self.saving || self.testing || self.deleting || self.remote_write_active()
+    }
+
+    pub(super) fn admin_write_blocked(&self) -> bool {
+        !self.read_only.allows_admin()
+            || self.selected_cluster_id.is_none()
+            || self.loading_clusters
+            || self.loading_runtime
+            || self.profile_action_blocked()
+    }
+
+    /// Remote writes always use the saved connection used for resource reads.
+    /// The explicit local administration switch is the only form override.
+    pub(super) fn saved_admin_config(&self) -> Option<KafkaClusterConfig> {
+        let mut config = self.selected_config()?;
+        config.read_only = self.read_only;
+        Some(config)
+    }
+
+    pub(super) fn admin_config_matches(&self, config: &KafkaClusterConfig) -> bool {
+        !self.admin_write_blocked() && self.saved_admin_config().as_ref() == Some(config)
+    }
+
     pub(super) fn toggle_admin_mode(&mut self, cx: &mut Context<Self>) {
         self.read_only = if self.read_only.allows_admin() {
             KafkaReadOnlyState::ReadOnly
@@ -43,20 +77,15 @@ impl KafkaView {
             cx.notify();
             return false;
         }
-        !(self.topic_operation || self.loading_runtime || self.saving || self.deleting)
+        !self.admin_write_blocked()
     }
 
     pub(super) fn begin_create_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.ensure_topic_admin_ready(cx) {
             return;
         }
-        let config = match self.form_config(cx) {
-            Ok(config) => config,
-            Err(error) => {
-                self.notice = Some((error, true));
-                cx.notify();
-                return;
-            }
+        let Some(config) = self.saved_admin_config() else {
+            return;
         };
         let request = KafkaTopicCreateRequest::new(
             value(&self.topic_create_name, cx),
@@ -82,6 +111,8 @@ impl KafkaView {
             cx.notify();
             return;
         }
+        let profile_id = self.profile_operation_id;
+        let runtime_id = self.runtime_request_id;
         let view = cx.entity();
         let description = format!(
             "将在集群「{}」创建 Topic「{}」，初始 Partition {} 个，副本因子 {}。确认后才会调用 Kafka Admin API。",
@@ -94,7 +125,11 @@ impl KafkaView {
             false,
             move |window, app| {
                 view.update(app, |this, cx| {
-                    this.execute_create_topic(config, request, window, cx);
+                    if this.profile_operation_id == profile_id
+                        && this.runtime_request_id == runtime_id
+                    {
+                        this.execute_create_topic(config, request, window, cx);
+                    }
                 });
             },
             window,
@@ -121,14 +156,11 @@ impl KafkaView {
             cx.notify();
             return;
         }
-        let config = match self.form_config(cx) {
-            Ok(config) => config,
-            Err(error) => {
-                self.notice = Some((error, true));
-                cx.notify();
-                return;
-            }
+        let Some(config) = self.saved_admin_config() else {
+            return;
         };
+        let profile_id = self.profile_operation_id;
+        let runtime_id = self.runtime_request_id;
         let view = cx.entity();
         let topic_name = topic.name.clone();
         let description = format!(
@@ -142,7 +174,12 @@ impl KafkaView {
             true,
             move |window, app| {
                 view.update(app, |this, cx| {
-                    this.execute_delete_topic(config, topic_name, window, cx);
+                    if this.profile_operation_id == profile_id
+                        && this.runtime_request_id == runtime_id
+                        && this.selected_topic.as_ref() == Some(&topic_name)
+                    {
+                        this.execute_delete_topic(config, topic_name, window, cx);
+                    }
                 });
             },
             window,
@@ -195,14 +232,11 @@ impl KafkaView {
             cx.notify();
             return;
         }
-        let config = match self.form_config(cx) {
-            Ok(config) => config,
-            Err(error) => {
-                self.notice = Some((error, true));
-                cx.notify();
-                return;
-            }
+        let Some(config) = self.saved_admin_config() else {
+            return;
         };
+        let profile_id = self.profile_operation_id;
+        let runtime_id = self.runtime_request_id;
         let view = cx.entity();
         let description = format!(
             "将在集群「{}」把 Topic「{}」的 Partition 总数从 {} 增加到 {}。Kafka 只支持增加，不能减少。",
@@ -218,7 +252,12 @@ impl KafkaView {
             false,
             move |window, app| {
                 view.update(app, |this, cx| {
-                    this.execute_expand_topic(config, request, window, cx);
+                    if this.profile_operation_id == profile_id
+                        && this.runtime_request_id == runtime_id
+                        && this.selected_topic.as_ref() == Some(&request.name)
+                    {
+                        this.execute_expand_topic(config, request, window, cx);
+                    }
                 });
             },
             window,
@@ -233,7 +272,7 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.topic_operation {
+        if !self.admin_config_matches(&config) {
             return;
         }
         self.topic_operation = true;
@@ -280,7 +319,7 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.topic_operation {
+        if !self.admin_config_matches(&config) {
             return;
         }
         self.topic_operation = true;
@@ -331,7 +370,7 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.topic_operation {
+        if !self.admin_config_matches(&config) {
             return;
         }
         self.topic_operation = true;

@@ -11,11 +11,7 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let admin_disabled = !self.read_only.allows_admin()
-            || self.topic_operation
-            || self.loading_runtime
-            || self.saving
-            || self.deleting;
+        let admin_disabled = self.admin_write_blocked();
         let mut rows = v_flex()
             .w_full()
             .min_w_0()

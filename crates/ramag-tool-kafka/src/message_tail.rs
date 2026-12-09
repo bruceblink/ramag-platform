@@ -7,8 +7,8 @@ impl KafkaView {
         if self.message_tail_running {
             return;
         }
-        let Some(config) = self.form_config(cx).ok() else {
-            self.notice = Some(("请先完成有效的集群配置".into(), true));
+        let Some(config) = self.selected_config() else {
+            self.notice = Some(("请先保存并选择 Kafka 集群配置".into(), true));
             cx.notify();
             return;
         };
