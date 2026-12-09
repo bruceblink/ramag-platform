@@ -2249,8 +2249,19 @@ PR #12 经 Rebase 合并至 `d6bd3e56`。真实 Kafka 服务、原生专项截�
 按可用宽度分配列表和详情，Schema 正文独立滚动条，限制长错误区域并提供重读当前版本的入口。
 保留只读契约、请求代次和配置切换清理。新增双主题模拟刷新失败、恢复、空列表、筛选保留以及窗口宽度回归。
 验证：`cargo test --locked -p ramag-tool-kafka --lib -- --test-threads=1` 和 Desktop CI。
-当前待 CI；真实 Registry 服务、原生专项截图和系统辅助功能树仍待验收。
-后续切片：Connect、ksqlDB、ACL 和配置界面，
+[Desktop CI #48186362527](https://github.com/bruceblink/ramag-platform/actions/runs/48186362527)
+三平台 PR 质量门禁通过；Linux/macOS 日志确认刷新恢复、筛选、详情及滚动边界回归通过。
+PR #14 经 Rebase 合并至 `3dfbcaed`。真实 Registry 服务、原生专项截图和系统辅助功能树仍待验收。
+
+第六切片（KUI-6）：Kafka Connect 只读主从工作区。区分未配置、未读取、加载、成功空列表、无匹配和读取失败；
+同集群刷新失败保留已读连接器与选中详情，标记非最新，成功刷新时只清除不再存在的选中连接器。
+按主区可用宽度切换布局，列表、详情分别保留滚动空间；显示连接器状态、Worker、Task 状态和已返回的诊断。
+Task 统计覆盖已读取快照，界面最多渲染前 200 项并明确展示限制，不将未知状态或缺失 Task 推断为健康。
+保留只读接口、请求代次、取消与跨集群清理，不新增 Connect 写操作。
+双主题模拟刷新失败、恢复、空列表、筛选保留与三档窗口宽度回归；
+验证：`cargo test --locked -p ramag-tool-kafka --lib -- --test-threads=1` 和 Desktop CI。
+当前待 CI；真实 Connect 服务及原生专项界面验收仍待完成。
+后续切片：ksqlDB、ACL 和配置界面，
 最后整体视觉与交互验收；不改变现有业务接口。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
