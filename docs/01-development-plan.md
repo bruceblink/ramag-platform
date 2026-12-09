@@ -2338,8 +2338,29 @@ Kafka 工作台 55 项、共享 UI 212 项通过；全部定向单元和实际�
 日志保留于 Sprite 专用目录 `/home/sprite/workspace/ramag-docker-test`，包括 `poll-before-fix.log`、
 `combined-lib-final.log`、`native-scan-final.log`、`native-broker-regression.log`、
 `pure-rust-integration.log`、`admin-integration.log` 和 `workbench-final.log`。
-本次修复的三平台 PR CI 待验收。真实 Connect、Schema Registry、ksqlDB、Broker exporter、
-完整原生窗口视觉/交互、系统辅助功能及跨 DPI 验收保持待验证；不以 headless 或 Broker 测试替代。
+[Desktop CI #48239907365](https://github.com/bruceblink/ramag-platform/actions/runs/48239907365)
+源码质量及 Linux/macOS/Windows 门禁全部通过；PR #21 经 Rebase 合并至 `9b7dc3dd05375507b11fd6adf4348d422a5bb2ce`，远端分支已删除。
+
+2026-12-09，基于 `9b7dc3dd` 完成 Kafka Connect 4.0.0 容器专项验收。
+原隔离夹具将整个 Kafka libs 目录作为 plugin.path，扫描大量依赖导致 REST 长时间未就绪；
+Sprite 专用 Connect 配置删除该 plugin.path，并设置 plugin.discovery=service_load，保留内置 MirrorMaker 连接器。
+使用 Host Network、127.0.0.1:18083 REST 和 127.0.0.1:19092 独立测试 Broker；不改变生产部署配置。
+空连接器列表的既有真实 REST 集成测试通过。使用 [心跳夹具](../scripts/kafka-test/fixtures/connect-heartbeat.json)
+在隔离服务上通过 POST /connectors 创建 ramag-fixture-heartbeat，确认 GET /connectors?expand=status
+返回嵌套 status 对象、RUNNING 连接器、source 类型、Worker 和 RUNNING Task 0。
+旧解析器错误读取扁平字段，导致未知状态和空 Task 列表；兼容真实嵌套格式与历史扁平格式，拒绝非对象 status。
+新增两项单元回归修复前失败、修复后通过；新增实际 Connect 状态集成测试通过。
+生产 Connect 适配器仍为只读；夹具创建与清理由隔离测试操作者执行，不能向生产连接器发送此 JSON。
+复跑时，确认使用本轮独立 Docker Broker 和 Connect；先运行空列表用例，再向本机 Connect 提交上述 JSON，
+等待连接器和 Task 均 RUNNING；设置 `RAMAG_TEST_KAFKA_CONNECT_STATUS_ADDR=127.0.0.1:18083` 后运行
+`cargo test --locked -p ramag-infra-kafka --no-default-features --features cmake-build --test docker_kafka_connect_status -- --ignored --test-threads=1`；
+结束时仅删除本轮创建的 ramag-fixture-heartbeat，其他连接器与数据不删除。
+基础设施双后端单元测试 50 项、Kafka 工作台 55 项、共享 UI 212 项和实际 Connect 两项，共 319 项通过。
+Rustfmt、完整 workspace 严格 Clippy、双后端全目标严格 Clippy、源码尺寸、日志规范与 diff 检查通过。
+证据位于 Sprite 既有 ramag-docker-test 目录：connect-expanded-status.json、connect-integration.log、
+connect-before-fix.log、connect-after-fix.log、connect-status-integration.log、connect-combined-lib.log、connect-workbench.log。
+本次 Connect 修复的三平台 PR CI 待验收；真实 Schema Registry、ksqlDB、Broker exporter、
+完整原生窗口视觉/交互、系统辅助功能及跨 DPI 验收仍待完成；不以 headless 或 Broker 测试替代。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。

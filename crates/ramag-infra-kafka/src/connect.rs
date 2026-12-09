@@ -150,9 +150,17 @@ fn parse_connectors(body: &[u8]) -> Result<Vec<KafkaConnectConnector>> {
 }
 
 fn connector_from_status(name: String, value: Value) -> Result<KafkaConnectConnector> {
-    let object = value
+    let envelope = value
         .as_object()
         .ok_or_else(|| protocol_error("连接器状态格式无效"))?;
+    // Apache Kafka Connect's expand=status response wraps each status object.
+    // Also accept the existing flattened representation for compatible endpoints.
+    let object = match envelope.get("status") {
+        Some(status) => status
+            .as_object()
+            .ok_or_else(|| protocol_error("连接器展开状态格式无效"))?,
+        None => envelope,
+    };
     let connector = object.get("connector").and_then(Value::as_object);
     let state = connector
         .and_then(|connector| connector.get("state"))
@@ -335,6 +343,37 @@ mod tests {
         assert_eq!(connectors[0].error.as_deref(), Some("line 1 line 2"));
         assert_eq!(connectors[0].tasks[0].trace.as_deref(), Some("task error"));
         Ok(())
+    }
+
+    #[test]
+    fn parses_apache_connect_expanded_status_envelope() -> Result<()> {
+        let body = br#"{"ramag-fixture-heartbeat":{"status":{
+            "name":"ramag-fixture-heartbeat",
+            "connector":{"state":"RUNNING","worker_id":"127.0.0.1:18083"},
+            "tasks":[{"id":0,"state":"RUNNING","worker_id":"127.0.0.1:18083"}],
+            "type":"source"
+        }}}"#;
+        let connectors = parse_connectors(body)?;
+        assert_eq!(connectors.len(), 1);
+        let connector = &connectors[0];
+        assert_eq!(connector.name, "ramag-fixture-heartbeat");
+        assert_eq!(connector.connector_type.as_deref(), Some("source"));
+        assert_eq!(connector.state, "RUNNING");
+        assert_eq!(connector.worker_id.as_deref(), Some("127.0.0.1:18083"));
+        assert_eq!(connector.tasks.len(), 1);
+        assert_eq!(connector.tasks[0].id, 0);
+        assert_eq!(connector.tasks[0].state, "RUNNING");
+        assert_eq!(
+            connector.tasks[0].worker_id.as_deref(),
+            Some("127.0.0.1:18083")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_malformed_expanded_status_envelope() {
+        assert!(parse_connectors(br#"{"orders":{"status":null}}"#).is_err());
+        assert!(parse_connectors(br#"{"orders":{"status":"RUNNING"}}"#).is_err());
     }
 
     #[test]
