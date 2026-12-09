@@ -2377,8 +2377,35 @@ Rustfmt、workspace 全目标严格 Clippy、双后端全目标严格 Clippy、�
 证据位于 Sprite 的 `/home/sprite/workspace/ramag-docker-test`：schema-empty-subjects.json、
 schema-subjects.json、schema-versions.json、schema-v1.json、schema-v2.json、schema-expanded-integration.log、
 schema-combined-lib.log、schema-transport-clippy.log、schema-workspace-clippy.log、schema-workbench-retry.log。
-本轮不改变生产适配器或部署配置；三平台 PR CI 待验收。
-真实 ksqlDB、Broker exporter、完整原生窗口视觉/交互、系统辅助功能、跨 DPI 和生产安全配置兼容性仍待验收。
+本轮不改变生产适配器或部署配置。
+[Desktop CI #48293677615](https://github.com/bruceblink/ramag-platform/actions/runs/48293677615)
+通过；PR #23 经 Rebase 合并至 `7c453a571afaaf5644aaef2da968b967239196fe`。
+
+2026-12-09，基于 `7c453a57` 完成 ksqlDB 8.3.1 真实服务专项及行数边界修复。
+旧隔离 Broker 的主题元数据与事务协调不稳定；保留原有 Broker、Connect、Registry 和失败测试容器，
+在同一 Sprite 另建独立 Kafka 4.0.0（127.0.0.1:29092、controller 39093）及 ksqlDB（127.0.0.1:18088）。
+最终隔离夹具使用单分区 offsets/transaction-state 内部主题、Broker session timeout 120000ms、单副本；
+关闭夹具的 processing stream 自动创建与 Confluent support metrics，不改变生产部署和事务机制。
+向三分区 ramag.integration.messages 写入既有 seed.txt 的 5000 条消息并核对总 offset。
+以隔离 service ID ramag_sprite_ksqldb_stable_ 创建 RAMAG_INTEGRATION_STREAM；
+GET /info 返回 8.3.1/RUNNING，CREATE STREAM 返回 SUCCESS。真实 /query 分别返回 20、1002、1001 行
+（SQL LIMIT 分别为 20、1000、1001），完成消息为 Limit Reached；多分区并发下服务端可能超过 SQL LIMIT。
+旧解析器达到 1000 行即停止扫描并标记截断，导致精确上限误标记、丢失完成消息、隐藏后续错误。
+三项新增回归在修复前全部失败（4 通过、3 失败），修复后全部通过。
+继续扫描有界响应中的控制及错误块，仅丢弃超出 1000 行的结果；4 MiB 响应预算、5s HTTP 超时和只读约束保持不变。
+扩展真实集成测试覆盖非空结果、列、夹具数据、HTTP 404 分类、1000 行上限、截断和完成消息；
+显式配置 ksqlDB 而缺少 Broker 参数时不再静默跳过。冷启动阶段曾有较长 REST 延迟，
+本轮驱动真实集成验收使用已就绪服务，不宣称冷启动或生产安全配置已验收。
+复跑：仅对隔离夹具设置 `RAMAG_TEST_KSQLDB=http://127.0.0.1:18088` 和
+`RAMAG_TEST_KAFKA_BOOTSTRAP=127.0.0.1:29092`，执行
+`cargo test --locked -p ramag-infra-kafka --no-default-features --features cmake-build --test docker_kafka docker_ksqldb:: -- --test-threads=1`。
+基础设施双后端 53 项、真实 ksqlDB 2 项、Kafka 工作台 55 项、共享 UI 212 项，共 322 项实际测试通过。
+Rustfmt、完整 workspace 严格 Clippy、双后端全目标严格 Clippy、源码尺寸、日志规范及 diff 检查通过。
+证据位于 Sprite 的 `/home/sprite/workspace/ramag-docker-test`：ksqldb-stable-info.json、
+ksqldb-stable-offsets.txt、ksqldb-stable-create-stream.json、ksqldb-query-20.json、ksqldb-query-1000.json、
+ksqldb-query-1001.json、ksqldb-before-fix-retry.log、ksqldb-combined-lib.log、ksqldb-real-integration.log、
+ksqldb-transport-clippy-final.log、ksqldb-workspace-clippy.log、ksqldb-workbench.log。
+三平台 PR CI 待验收；真实 Broker exporter、完整原生窗口视觉/交互、系统辅助功能、跨 DPI 和生产安全配置兼容性仍待验收。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。

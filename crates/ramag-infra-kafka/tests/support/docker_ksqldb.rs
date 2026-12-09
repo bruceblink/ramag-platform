@@ -25,9 +25,8 @@ fn docker_kafka_executes_ksqldb_read_only_query() -> Result<(), Box<dyn std::err
     let Some(endpoint) = docker_ksqldb_endpoint() else {
         return Ok(());
     };
-    let Some(bootstrap) = docker_bootstrap() else {
-        return Ok(());
-    };
+    let bootstrap =
+        docker_bootstrap().ok_or("ksqlDB fixture requires RAMAG_TEST_KAFKA_BOOTSTRAP")?;
     let mut config = KafkaClusterConfig::new("ramag-docker-ksqldb", vec![bootstrap]);
     config.ksqldb.endpoint = Some(endpoint);
     let driver = KsqlDbHttpDriver::new()?;
@@ -40,7 +39,12 @@ fn docker_kafka_executes_ksqldb_read_only_query() -> Result<(), Box<dyn std::err
         !result.rows.is_empty(),
         "ksqlDB should return seeded stream rows"
     );
-    assert!(result.rows.len() <= 20);
+    // Concurrent partitions can deliver more than the SQL LIMIT. The driver's
+    // independent result cap, not the server's LIMIT, defines truncation.
+    assert!(result.rows.len() >= 20);
+    assert!(result.rows.len() < MAX_KAFKA_KSQLDB_RESULT_ROWS);
+    assert!(!result.truncated);
+    assert_eq!(result.final_message.as_deref(), Some("Limit Reached"));
     assert!(
         result
             .rows
@@ -58,9 +62,8 @@ fn docker_kafka_bounds_ksqldb_errors_and_rows() -> Result<(), Box<dyn std::error
     let Some(endpoint) = docker_ksqldb_endpoint() else {
         return Ok(());
     };
-    let Some(bootstrap) = docker_bootstrap() else {
-        return Ok(());
-    };
+    let bootstrap =
+        docker_bootstrap().ok_or("ksqlDB fixture requires RAMAG_TEST_KAFKA_BOOTSTRAP")?;
     let mut config = KafkaClusterConfig::new("ramag-docker-ksqldb-bounds", vec![bootstrap]);
     config.ksqldb.endpoint = Some(format!("{endpoint}/missing"));
     let driver = KsqlDbHttpDriver::new()?;
@@ -72,12 +75,17 @@ fn docker_kafka_bounds_ksqldb_errors_and_rows() -> Result<(), Box<dyn std::error
     ));
 
     config.ksqldb.endpoint = Some(endpoint);
+    // With three partitions the server may overshoot its SQL LIMIT, even
+    // when LIMIT equals the client cap. The exact-cap case is tested with a
+    // deterministic response in the parser unit tests.
     let query = KafkaKsqlDbQuery::new(format!(
         "SELECT * FROM RAMAG_INTEGRATION_STREAM EMIT CHANGES LIMIT {};",
         MAX_KAFKA_KSQLDB_RESULT_ROWS + 1
     ));
     let result = smol::block_on(driver.execute_query(&config, &query))?;
+    assert_eq!(result.columns, vec!["EVENT", "SEQUENCE", "SOURCE"]);
     assert_eq!(result.rows.len(), MAX_KAFKA_KSQLDB_RESULT_ROWS);
     assert!(result.truncated);
+    assert_eq!(result.final_message.as_deref(), Some("Limit Reached"));
     Ok(())
 }

@@ -156,10 +156,6 @@ fn parse_query_result(body: &[u8]) -> Result<KafkaKsqlDbQueryResult> {
     };
     for value in values {
         parse_query_chunk(value, &mut result)?;
-        if result.rows.len() >= MAX_KAFKA_KSQLDB_RESULT_ROWS {
-            result.truncated = true;
-            break;
-        }
     }
     result
         .validate()
@@ -195,12 +191,18 @@ fn parse_query_chunk(value: Value, result: &mut KafkaKsqlDbQueryResult) -> Resul
         if columns.len() > MAX_KAFKA_KSQLDB_RESULT_COLUMNS {
             return Err(protocol_error("ksqlDB 响应字段数量超过限制"));
         }
-        result.rows.push(
-            columns
-                .iter()
-                .map(value_to_text)
-                .collect::<Result<Vec<_>>>()?,
-        );
+        // The complete response is already bounded by MAX_RESPONSE_BYTES.
+        // Keep scanning control and error chunks even after the row budget is exhausted.
+        if result.rows.len() == MAX_KAFKA_KSQLDB_RESULT_ROWS {
+            result.truncated = true;
+        } else {
+            result.rows.push(
+                columns
+                    .iter()
+                    .map(value_to_text)
+                    .collect::<Result<Vec<_>>>()?,
+            );
+        }
     }
     if let Some(message) = object.get("finalMessage").and_then(Value::as_str) {
         result.final_message = Some(compact_message(message));
@@ -385,5 +387,46 @@ mod tests {
         assert_eq!(result.rows, vec![vec!["1", "alice"], vec!["2", "null"]]);
         assert_eq!(result.final_message.as_deref(), Some("done"));
         Ok(())
+    }
+    fn rows_at_limit(extra_rows: usize, trailer: Value) -> Value {
+        let mut chunks = vec![serde_json::json!({"header": {"schema": "ID INT"}})];
+        chunks.extend(
+            (0..MAX_KAFKA_KSQLDB_RESULT_ROWS + extra_rows)
+                .map(|id| serde_json::json!({"row": {"columns": [id]}})),
+        );
+        chunks.push(trailer);
+        Value::Array(chunks)
+    }
+
+    #[test]
+    fn exact_row_limit_preserves_completion_without_truncation() -> Result<()> {
+        let body = rows_at_limit(0, serde_json::json!({"finalMessage": "done"}));
+        let result = parse_query_result(body.to_string().as_bytes())?;
+        assert_eq!(result.rows.len(), MAX_KAFKA_KSQLDB_RESULT_ROWS);
+        assert!(!result.truncated);
+        assert_eq!(result.final_message.as_deref(), Some("done"));
+        Ok(())
+    }
+
+    #[test]
+    fn excess_rows_are_truncated_but_completion_is_preserved() -> Result<()> {
+        let body = rows_at_limit(1, serde_json::json!({"finalMessage": "done"}));
+        let result = parse_query_result(body.to_string().as_bytes())?;
+        assert_eq!(result.rows.len(), MAX_KAFKA_KSQLDB_RESULT_ROWS);
+        assert!(result.truncated);
+        assert_eq!(result.final_message.as_deref(), Some("done"));
+        Ok(())
+    }
+
+    #[test]
+    fn errors_after_row_limit_are_not_hidden() {
+        let body = rows_at_limit(
+            1,
+            serde_json::json!({"error_code": 40000, "message": "failed"}),
+        );
+        assert!(matches!(
+            parse_query_result(body.to_string().as_bytes()),
+            Err(DomainError::Kafka(error)) if error.category == KafkaErrorCategory::Protocol
+        ));
     }
 }
