@@ -370,6 +370,7 @@ impl KafkaView {
                         this.selected_cluster_id = Some(id);
                         this.clear_schema_registry_snapshot();
                         this.clear_connect_snapshot();
+                        this.reset_ksqldb_query();
                         this.notice = Some((format!("已保存「{name}」，配置保存在本机",), false));
                     }
                     Err(error) => {

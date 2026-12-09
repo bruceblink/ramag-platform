@@ -464,6 +464,7 @@ mod admin;
 mod consumer_group_admin;
 mod consumer_groups;
 mod ksqldb;
+mod ksqldb_render;
 mod message_producer;
 mod message_tail;
 mod messages;
