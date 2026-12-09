@@ -2310,8 +2310,36 @@ Sprite Linux（Rust 1.100.1）：`cargo fmt-check`、`cargo clippy-all`、
 `make size-check log-check`、`git diff --check` 通过；Clippy 首次报告测试代码不必要 clone，已修正并完整复验。
 `cargo test --locked -p ramag-tool-kafka -p ramag-ui -- --test-threads=1` 通过，
 Kafka 55 项、共享 UI 212 项，共 267 项，0 失败、0 忽略。
-三平台 PR CI、应用构建及原生预览烟测待记录最终结果；Sprite 无 Docker/Podman，真实 Kafka 服务集成未执行。
-原生窗口视觉对照、系统辅助功能、真实服务及跨 DPI 验收仍保持待验证；不以 headless 结果替代。
+[Desktop CI #48226423448](https://github.com/bruceblink/ramag-platform/actions/runs/48226423448)
+源码质量及 Linux/macOS/Windows 三平台门禁通过；PR #20 经 Rebase 合并至 `ffcd916a02565fb5d76f163b129061091fab6e10`，
+远端分支已删除。[补充验收证据](https://github.com/bruceblink/ramag-platform/pull/20#issuecomment-7540083662)记录正式应用、
+原生预览构建和六组 Linux Xvfb 启动烟测通过；启动烟测不代表完整原生交互验收。
+
+2026-12-09，基于 `ffcd916a` 完成 Docker Broker 专项验收与缺陷修正：
+在现有 Sprite 安装 Docker Engine 29.1.3、Compose 2.40.3，使用 Apache Kafka 4.0.0 KRaft 独立回环夹具，
+固定集群 ID，开启 StandardAuthorizer。Docker 仅用于测试，不进入生产架构。
+Sprite 的 crun/cgroup 和 docker exec 限制导致容器内部健康检查失败；从宿主验证实际 Kafka 协议及 Broker 数据，
+不把容器状态或静态 fixture 当作真实服务通过。
+初次扫描在内部 Topic Leader 收敛期间遇到 NotLeaderForPartition；修正 LeaderNotAvailable/NotLeaderForPartition
+为可恢复错误，保留显式重新读取，不自动重试有副作用的写入。
+修正 ACL 与消费者组 Offset 重置将 100ms 空轮询误判为整个请求超时的问题；
+保留真实截止时间和取消语义。新增三个回归测试在修复前失败、修复后通过。
+时间范围测试依据已读记录时间戳而不是夹具相对于当前时间的年龄，检查目标记录及每条结果的时间边界。
+真实 Broker 初始夹具含 5000 条消息，三个分区分别为 1667、1667、1666 条。Native 6 项、
+纯 Rust 1 项、ACL 精确删除及配置动态覆盖 2 项集成测试通过，共 9 项；ACL 测试检查应用只读保护与规则精确匹配，
+测试连接使用隔离 superuser，不代表生产 ACL/TLS/SASL 授权策略兼容验收。
+管理专项须显式运行：设置 `RAMAG_TEST_KAFKA_ADMIN_BOOTSTRAP=127.0.0.1:19092`，并使用独立 ACL-enabled
+Docker Broker（集群 ID `MkU3OEVBNTcwNTJENDM2Qk`）；
+`cargo test --locked -p ramag-infra-kafka --no-default-features --features cmake-build --test docker_kafka_admin -- --ignored --test-threads=1`。
+普通 CI 不假定存在该服务。Native 与 pure-rust 共同启用的基础设施单元测试 48 项，
+Kafka 工作台 55 项、共享 UI 212 项通过；全部定向单元和实际执行的集成测试共 324 项通过，无失败。
+`cargo fmt-check`、严格 workspace Clippy、双后端全目标严格 Clippy、`make size-check log-check`、`git diff --check` 通过。
+源码尺寸门禁曾因测试文件超过 600 行而失败，已提取独立时间范围测试模块并复验，未放宽门禁。
+日志保留于 Sprite 专用目录 `/home/sprite/workspace/ramag-docker-test`，包括 `poll-before-fix.log`、
+`combined-lib-final.log`、`native-scan-final.log`、`native-broker-regression.log`、
+`pure-rust-integration.log`、`admin-integration.log` 和 `workbench-final.log`。
+本次修复的三平台 PR CI 待验收。真实 Connect、Schema Registry、ksqlDB、Broker exporter、
+完整原生窗口视觉/交互、系统辅助功能及跨 DPI 验收保持待验证；不以 headless 或 Broker 测试替代。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。
