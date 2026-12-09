@@ -6,260 +6,22 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let compact = f32::from(window.viewport_size().width) < 1060.0;
-        let split_height = (f32::from(window.viewport_size().height) - 410.0).clamp(230.0, 470.0);
-        let filter_disabled = self.selected_cluster_id.is_none()
-            || self.loading_runtime
-            || self.loading_acls
-            || self.acl_operation;
-        let admin_disabled = self.selected_cluster_id.is_none()
-            || !self.read_only.allows_admin()
-            || self.loading_runtime
-            || self.loading_acls
-            || self.acl_operation
-            || self.saving
-            || self.deleting;
-        let acl_summary = if self.loading_acls {
-            "正在读取 ACL…".into()
+        let compact = kafka_main_content_width(window) < 900.0;
+        let split_height = (f32::from(window.viewport_size().height) - 280.0).clamp(300.0, 650.0);
+        let filter_matches = self.acl_filter_matches_snapshot(cx);
+        let visible_acls = if filter_matches {
+            self.acls.as_slice()
         } else {
-            format!("{} 条已加载规则", self.acls.len())
+            &[]
         };
-
-        let filter_text = h_flex()
-            .w_full()
-            .gap(px(10.0))
-            .when(compact, |row| row.flex_col().items_stretch())
-            .child(
-                flexible_field(
-                    "Principal",
-                    Input::new(&self.acl_principal_filter)
-                        .small()
-                        .disabled(filter_disabled),
-                )
-                .when(compact, |field| field.flex_initial().w_full()),
-            )
-            .child(
-                flexible_field(
-                    "Host",
-                    Input::new(&self.acl_host_filter)
-                        .small()
-                        .disabled(filter_disabled),
-                )
-                .when(compact, |field| field.flex_initial().w_full()),
-            )
-            .child(
-                flexible_field(
-                    "资源名称",
-                    Input::new(&self.acl_resource_name_filter)
-                        .small()
-                        .disabled(filter_disabled),
-                )
-                .when(compact, |field| field.flex_initial().w_full()),
-            );
-        let filter_selectors = h_flex()
-            .w_full()
-            .gap(px(10.0))
-            .when(compact, |row| row.flex_col().items_stretch())
-            .child(field(
-                "Resource Type",
-                self.render_acl_filter_resource_types(cx),
-                if compact { 0.0 } else { 170.0 },
-            ))
-            .child(field(
-                "Pattern",
-                self.render_acl_filter_pattern_types(cx),
-                if compact { 0.0 } else { 150.0 },
-            ))
-            .child(field(
-                "Operation",
-                self.render_acl_filter_operations(cx),
-                if compact { 0.0 } else { 190.0 },
-            ))
-            .child(field(
-                "Permission",
-                self.render_acl_filter_permissions(cx),
-                if compact { 0.0 } else { 130.0 },
-            ));
-        let filter_panel = v_flex()
-            .id("kafka-acl-filter")
-            .debug_selector(|| "kafka-acl-filter".into())
-            .w_full()
-            .flex_none()
-            .gap(px(10.0))
-            .p(px(12.0))
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0))
-            .child(
-                h_flex()
-                    .debug_selector(|| "kafka-acl-filter-header".into())
-                    .w_full()
-                    .min_w_0()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.0))
-                    .when(compact, |row| row.flex_col().items_stretch())
-                    .child(section_heading("ACL 查询", acl_summary, &theme))
-                    .child(
-                        h_flex()
-                            .when(compact, |row| row.w_full().justify_between())
-                            .gap(px(8.0))
-                            .child(
-                                ramag_ui::clickable_button("kafka-acl-read")
-                                    .debug_selector(|| "kafka-acl-read".into())
-                                    .outline()
-                                    .small()
-                                    .icon(IconName::Search)
-                                    .label(if self.loading_acls {
-                                        "读取中"
-                                    } else {
-                                        "读取 ACL"
-                                    })
-                                    .loading(self.loading_acls)
-                                    .disabled(filter_disabled)
-                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                        if let Some(config) = this.selected_config() {
-                                            this.load_acls(config, window, cx);
-                                        }
-                                    })),
-                            )
-                            .child(
-                                ramag_ui::clickable_button("kafka-acl-refresh")
-                                    .ghost()
-                                    .small()
-                                    .icon(IconName::Search)
-                                    .tooltip("刷新 ACL")
-                                    .disabled(filter_disabled)
-                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                        if let Some(config) = this.selected_config() {
-                                            this.load_acls(config, window, cx);
-                                        }
-                                    })),
-                            ),
-                    ),
-            )
-            .child(filter_text)
-            .child(filter_selectors);
-
-        let admin_panel = v_flex()
-            .id("kafka-acl-admin")
-            .debug_selector(|| "kafka-acl-admin".into())
-            .w_full()
-            .flex_none()
-            .gap(px(10.0))
-            .p(px(12.0))
-            .border_1()
-            .border_color(if self.read_only.allows_admin() {
-                theme.warning.opacity(0.45)
-            } else {
-                theme.border
-            })
-            .rounded(px(6.0))
-            .child(
-                h_flex()
-                    .debug_selector(|| "kafka-acl-admin-header".into())
-                    .w_full()
-                    .min_w_0()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.0))
-                    .when(compact, |row| row.flex_col().items_stretch())
-                    .child(section_heading(
-                        "ACL 管理",
-                        "创建和删除都需要二次确认",
-                        &theme,
-                    ))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(if self.read_only.allows_admin() {
-                                theme.warning
-                            } else {
-                                theme.muted_foreground
-                            })
-                            .child(if self.read_only.allows_admin() {
-                                "管理已启用"
-                            } else {
-                                "只读保护"
-                            }),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .gap(px(10.0))
-                    .when(compact, |row| row.flex_col().items_stretch())
-                    .child(
-                        flexible_field(
-                            "Principal",
-                            Input::new(&self.acl_principal)
-                                .small()
-                                .disabled(admin_disabled),
-                        )
-                        .when(compact, |field| field.flex_initial().w_full()),
-                    )
-                    .child(
-                        flexible_field(
-                            "Host",
-                            Input::new(&self.acl_host).small().disabled(admin_disabled),
-                        )
-                        .when(compact, |field| field.flex_initial().w_full()),
-                    )
-                    .child(
-                        flexible_field(
-                            "资源名称",
-                            Input::new(&self.acl_resource_name)
-                                .small()
-                                .disabled(admin_disabled),
-                        )
-                        .when(compact, |field| field.flex_initial().w_full()),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .gap(px(10.0))
-                    .when(compact, |row| row.flex_col().items_stretch())
-                    .child(field(
-                        "Resource Type",
-                        self.render_acl_resource_types(cx),
-                        if compact { 0.0 } else { 170.0 },
-                    ))
-                    .child(field(
-                        "Pattern",
-                        self.render_acl_pattern_types(cx),
-                        if compact { 0.0 } else { 150.0 },
-                    ))
-                    .child(field(
-                        "Operation",
-                        self.render_acl_operations(cx),
-                        if compact { 0.0 } else { 190.0 },
-                    ))
-                    .child(field(
-                        "Permission",
-                        self.render_acl_permissions(cx),
-                        if compact { 0.0 } else { 130.0 },
-                    ))
-                    .child(
-                        ramag_ui::clickable_button("kafka-acl-create")
-                            .debug_selector(|| "kafka-acl-create".into())
-                            .primary()
-                            .small()
-                            .icon(IconName::Plus)
-                            .label(if self.acl_operation {
-                                "提交中"
-                            } else {
-                                "创建 ACL"
-                            })
-                            .when(compact, |button| button.w_full())
-                            .disabled(admin_disabled)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.begin_create_acl(window, cx);
-                            })),
-                    ),
-            );
-
-        let list_body = if self.loading_runtime || self.loading_acls {
+        let stale = !visible_acls.is_empty() && !self.acl_snapshot_current(cx);
+        let filter_panel = self
+            .render_acl_query_panel(compact, &theme, cx)
+            .into_any_element();
+        let admin_panel = self
+            .render_acl_admin_panel(compact, &theme, cx)
+            .into_any_element();
+        let list_body = if (self.loading_runtime || self.loading_acls) && visible_acls.is_empty() {
             let skeleton_columns = vec![Some(8.0), None, Some(110.0)];
             v_flex()
                 .id("kafka-acl-loading")
@@ -277,51 +39,46 @@ impl KafkaView {
                         .child("正在读取 ACL…"),
                 )
                 .into_any_element()
-        } else if let Some(error) = &self.acl_error {
-            v_flex()
-                .id("kafka-acl-error")
-                .debug_selector(|| "kafka-acl-error".into())
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .px(px(18.0))
-                .child(Icon::new(IconName::TriangleAlert).text_color(theme.danger))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_center()
-                        .text_color(theme.muted_foreground)
-                        .child(format!("读取失败：{error}")),
+        } else if visible_acls.is_empty() {
+            let (selector, title, message) = if self.acl_error.is_some() {
+                (
+                    "kafka-acl-unavailable",
+                    "尚无可用规则",
+                    "读取失败，请重试。",
                 )
-                .into_any_element()
-        } else if !self.acls_loaded || self.acls.is_empty() {
-            v_flex()
-                .id("kafka-acl-empty")
-                .debug_selector(|| "kafka-acl-empty".into())
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .child(Icon::new(IconName::Network).text_color(theme.muted_foreground))
-                .child(div().text_xs().text_color(theme.muted_foreground).child(
-                    if self.acls_loaded {
-                        "当前筛选条件没有匹配的 ACL"
-                    } else {
-                        "点击“读取 ACL”获取真实规则"
-                    },
-                ))
-                .into_any_element()
+            } else if self.acls_loaded && filter_matches {
+                (
+                    "kafka-acl-empty",
+                    "无匹配规则",
+                    "本次 Broker 查询未返回规则。",
+                )
+            } else {
+                (
+                    "kafka-acl-unread",
+                    "尚未读取",
+                    "读取 ACL 获取当前筛选条件下的规则。",
+                )
+            };
+            super::super::render_message_workspace::message_state_hint(
+                selector,
+                ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                title,
+                message,
+                cx,
+            )
         } else {
             uniform_list(
                 "kafka-acl-list",
-                self.acls.len(),
+                visible_acls.len(),
                 cx.processor(move |this, range: Range<usize>, _window, cx| {
                     range
-                        .filter_map(|index| this.acls.get(index).cloned())
-                        .map(|acl| {
+                        .filter_map(|index| {
+                            let acl = this.acls.get(index)?.clone();
                             let selected = this.selected_acl.as_ref() == Some(&acl);
-                            this.render_acl_row(acl, selected, cx).into_any_element()
+                            Some(
+                                this.render_acl_row(index, acl, selected, cx)
+                                    .into_any_element(),
+                            )
                         })
                         .collect::<Vec<_>>()
                 }),
@@ -341,11 +98,39 @@ impl KafkaView {
             .rounded(px(6.0))
             .when(compact, |panel| panel.w_full().h(px(230.0)).flex_none())
             .when(!compact, |panel| panel.flex_1().h_full())
-            .child(list_body);
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(
+                        v_flex()
+                            .id("kafka-acl-list-content")
+                            .debug_selector(|| "kafka-acl-list-content".into())
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .child(list_body),
+                    )
+                    .child(
+                        div()
+                            .id("kafka-acl-list-v-scrollbar")
+                            .debug_selector(|| "kafka-acl-list-v-scrollbar".into())
+                            .w(px(16.0))
+                            .h_full()
+                            .flex_none()
+                            .bg(theme.scrollbar)
+                            .child(
+                                Scrollbar::vertical(&self.acl_scroll).mode(ScrollbarMode::Always),
+                            ),
+                    ),
+            );
         let detail = self
             .selected_acl
             .as_ref()
-            .map(|acl| self.render_acl_detail(acl, window, cx).into_any_element())
+            .filter(|_| filter_matches)
+            .map(|acl| self.render_acl_detail(acl, compact, cx).into_any_element())
             .unwrap_or_else(|| {
                 v_flex()
                     .id("kafka-acl-detail-empty")
@@ -355,7 +140,7 @@ impl KafkaView {
                     .items_center()
                     .justify_center()
                     .gap(px(8.0))
-                    .when(compact, |panel| panel.w_full().h(px(260.0)).flex_none())
+                    .when(compact, |panel| panel.w_full().h(px(300.0)).flex_none())
                     .when(!compact, |panel| panel.flex_1().h_full())
                     .child(Icon::new(IconName::Network).text_color(theme.muted_foreground))
                     .child(
@@ -374,7 +159,7 @@ impl KafkaView {
             .min_h_0()
             .gap(px(12.0))
             .when(compact, |layout| layout.flex_col().flex_none())
-            .when(!compact, |layout| layout.flex_1().h(px(split_height)))
+            .when(!compact, |layout| layout.flex_none().h(px(split_height)))
             .child(list_panel)
             .child(detail);
 
@@ -400,24 +185,60 @@ impl KafkaView {
                     )))
                     .child(filter_panel)
                     .child(admin_panel)
+                    .when_some(self.acl_error.as_ref(), |panel, error| {
+                        panel.child(
+                            div()
+                                .id("kafka-acl-error")
+                                .debug_selector(|| "kafka-acl-error".into())
+                                .role(gpui_kit::Role::Alert)
+                                .min_w_0()
+                                .w_full()
+                                .flex_none()
+                                .max_h(px(92.0))
+                                .overflow_y_scroll()
+                                .child(
+                                    ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                                        ramag_ui::pulse_ui::PulseStatus::Failed,
+                                        "ACL 操作未成功",
+                                        error.clone(),
+                                        cx,
+                                    )
+                                    .whitespace_normal(),
+                                ),
+                        )
+                    })
+                    .when(stale, |panel| {
+                        panel.child(
+                            ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                                ramag_ui::pulse_ui::PulseStatus::Warming,
+                                "已有快照",
+                                "规则非最新，仅供浏览；成功读取前禁止删除。",
+                                cx,
+                            )
+                            .id("kafka-acl-stale")
+                            .debug_selector(|| "kafka-acl-stale".into())
+                            .role(gpui_kit::Role::Status)
+                            .flex_none()
+                            .whitespace_normal(),
+                        )
+                    })
                     .child(split),
             )
     }
 
     fn render_acl_row(
         &self,
+        index: usize,
         acl: KafkaAcl,
         selected: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let selected_acl = acl.clone();
-        let row_key = acl_row_key(&acl);
-        let row_debug_key = row_key.clone();
         let host = acl.host.clone();
         h_flex()
-            .id(SharedString::from(format!("kafka-acl-row-{row_key}")))
-            .debug_selector(move || format!("kafka-acl-row-{row_debug_key}"))
+            .id(SharedString::from(format!("kafka-acl-row-{index}")))
+            .debug_selector(move || format!("kafka-acl-row-{index}"))
             .w_full()
             .min_w_0()
             .items_center()
@@ -451,9 +272,10 @@ impl KafkaView {
                             .text_color(theme.muted_foreground)
                             .truncate()
                             .child(format!(
-                                "{} / {} · {} · {}",
+                                "{} / {} · {} · {} · {}",
                                 acl.resource_type.label(),
                                 acl.resource_name,
+                                acl.pattern_type.label(),
                                 acl.operation.label(),
                                 acl.permission.label()
                             )),
@@ -472,17 +294,11 @@ impl KafkaView {
     fn render_acl_detail(
         &self,
         acl: &KafkaAcl,
-        window: &mut Window,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let compact = f32::from(window.viewport_size().width) < 1060.0;
-        let delete_disabled = !self.read_only.allows_admin()
-            || self.acl_operation
-            || self.loading_acls
-            || self.loading_runtime
-            || self.saving
-            || self.deleting;
+        let delete_disabled = !self.acl_delete_allowed(cx);
         v_flex()
             .id("kafka-acl-detail")
             .debug_selector(|| "kafka-acl-detail".into())
@@ -493,7 +309,7 @@ impl KafkaView {
             .border_1()
             .border_color(theme.border)
             .rounded(px(6.0))
-            .when(compact, |panel| panel.w_full().h(px(260.0)).flex_none())
+            .when(compact, |panel| panel.w_full().h(px(300.0)).flex_none())
             .when(!compact, |panel| panel.flex_1().h_full())
             .child(
                 h_flex()
@@ -522,17 +338,48 @@ impl KafkaView {
                             })),
                     ),
             )
-            .child(acl_detail_row("Principal", &acl.principal, &theme))
-            .child(acl_detail_row("Host", &acl.host, &theme))
-            .child(acl_detail_row(
-                "Resource Type",
-                acl.resource_type.label(),
-                &theme,
-            ))
-            .child(acl_detail_row("Resource Name", &acl.resource_name, &theme))
-            .child(acl_detail_row("Pattern", acl.pattern_type.label(), &theme))
-            .child(acl_detail_row("Operation", acl.operation.label(), &theme))
-            .child(acl_detail_row("Permission", acl.permission.label(), &theme))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(
+                        v_flex()
+                            .id("kafka-acl-detail-scroll")
+                            .debug_selector(|| "kafka-acl-detail-scroll".into())
+                            .min_w_0()
+                            .min_h_0()
+                            .flex_1()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.acl_detail_scroll)
+                            .gap(px(8.0))
+                            .child(acl_detail_row("Principal", &acl.principal, &theme))
+                            .child(acl_detail_row("Host", &acl.host, &theme))
+                            .child(acl_detail_row(
+                                "Resource Type",
+                                acl.resource_type.label(),
+                                &theme,
+                            ))
+                            .child(acl_detail_row("Resource Name", &acl.resource_name, &theme))
+                            .child(acl_detail_row("Pattern", acl.pattern_type.label(), &theme))
+                            .child(acl_detail_row("Operation", acl.operation.label(), &theme))
+                            .child(acl_detail_row("Permission", acl.permission.label(), &theme)),
+                    )
+                    .child(
+                        div()
+                            .id("kafka-acl-detail-v-scrollbar")
+                            .debug_selector(|| "kafka-acl-detail-v-scrollbar".into())
+                            .w(px(16.0))
+                            .h_full()
+                            .flex_none()
+                            .bg(theme.scrollbar)
+                            .child(
+                                Scrollbar::vertical(&self.acl_detail_scroll)
+                                    .mode(ScrollbarMode::Always),
+                            ),
+                    ),
+            )
     }
 }
 
@@ -541,14 +388,13 @@ fn acl_detail_row(
     value: &str,
     theme: &gpui_kit::component::Theme,
 ) -> impl IntoElement {
-    h_flex()
+    v_flex()
         .w_full()
         .min_w_0()
-        .items_center()
-        .gap(px(10.0))
+        .flex_none()
+        .gap(px(2.0))
         .child(
             div()
-                .w(px(120.0))
                 .flex_none()
                 .text_xs()
                 .text_color(theme.muted_foreground)
@@ -559,18 +405,7 @@ fn acl_detail_row(
                 .flex_1()
                 .min_w_0()
                 .text_xs()
-                .truncate()
+                .whitespace_normal()
                 .child(value.to_owned()),
         )
-}
-
-fn acl_row_key(acl: &KafkaAcl) -> String {
-    format!(
-        "{}-{}-{}-{}-{}",
-        acl.principal,
-        acl.resource_type.label(),
-        acl.resource_name,
-        acl.operation.label(),
-        acl.permission.label()
-    )
 }

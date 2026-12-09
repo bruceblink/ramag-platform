@@ -234,15 +234,15 @@ impl KafkaView {
             )
         } else if self.acl_error.is_some() {
             (
-                "读取失败".to_owned(),
-                "打开 ACL 页签重试".to_owned(),
+                "操作未成功".to_owned(),
+                "打开 ACL 页签重新读取".to_owned(),
                 ramag_ui::pulse_ui::PulseStatus::Failed,
                 "失败",
             )
-        } else if self.acls_loaded {
+        } else if self.acl_snapshot_current(cx) {
             (
                 self.acls.len().to_string(),
-                "Kafka ACL 规则快照".to_owned(),
+                "当前筛选条件下的 Kafka ACL 规则快照".to_owned(),
                 ramag_ui::pulse_ui::PulseStatus::Current,
                 "已读取",
             )
