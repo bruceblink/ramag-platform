@@ -10,7 +10,64 @@ impl KafkaView {
             cancelled.store(true, Ordering::Release);
         }
         self.config_entries.clear();
+        self.config_snapshot_scope = None;
+        self.config_snapshot_current = false;
+        self.config_error = None;
+        self.selected_config_key = None;
         self.editing_config_key = None;
+        self.config_list_scroll
+            .0
+            .borrow()
+            .base_handle
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+        self.config_detail_scroll
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+    }
+
+    pub(super) fn config_read_blocked(&self) -> bool {
+        self.selected_cluster_id.is_none()
+            || self.loading_clusters
+            || self.loading_runtime
+            || self.loading_configs
+            || self.updating_config
+            || self.saving
+            || self.deleting
+            || self.testing
+            || self.topic_operation
+    }
+
+    pub(super) fn config_scope_matches(&self, cx: &App) -> bool {
+        self.config_snapshot_scope
+            .as_ref()
+            .is_some_and(|(id, kind, name)| {
+                self.selected_cluster_id.as_ref() == Some(id)
+                    && self.config_resource_type == *kind
+                    && value(&self.config_resource_name, cx) == *name
+            })
+    }
+
+    pub(super) fn config_write_allowed(&self, key: &str, cx: &App) -> bool {
+        !self.config_read_blocked()
+            && self.read_only.allows_admin()
+            && self.config_snapshot_current
+            && self.config_error.is_none()
+            && self.config_scope_matches(cx)
+            && self
+                .config_entries
+                .iter()
+                .any(|entry| entry.key == key && entry.can_modify(self.config_resource_type))
+    }
+
+    pub(super) fn select_config_detail(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.config_scope_matches(cx)
+            && self.config_entries.iter().any(|entry| entry.key == key)
+            && self.selected_config_key.as_ref() != Some(&key)
+        {
+            self.selected_config_key = Some(key);
+            self.config_detail_scroll
+                .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+            cx.notify();
+        }
     }
 
     pub(super) fn select_config_resource_type(
@@ -19,7 +76,7 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.config_resource_type == resource_type {
+        if self.config_read_blocked() || self.config_resource_type == resource_type {
             return;
         }
         self.invalidate_config_request();
@@ -36,7 +93,7 @@ impl KafkaView {
 
     /// 读取指定 Topic 或 Broker 的当前有效配置；读取按钮是唯一触发入口。
     pub(super) fn load_configs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.loading_configs || self.updating_config {
+        if self.config_read_blocked() {
             return;
         }
         let Some(cluster_id) = self.selected_cluster_id.clone() else {
@@ -60,14 +117,17 @@ impl KafkaView {
             return;
         }
 
+        if !self.config_scope_matches(cx) {
+            self.invalidate_config_request();
+            set_value(&self.config_value, "", window, cx);
+        }
         self.config_request_id = self.config_request_id.wrapping_add(1);
         let request_id = self.config_request_id;
         let cancelled = Arc::new(AtomicBool::new(false));
         self.config_cancelled = Some(cancelled.clone());
         self.loading_configs = true;
-        self.config_entries.clear();
-        self.editing_config_key = None;
-        set_value(&self.config_value, "", window, cx);
+        self.config_snapshot_current = false;
+        self.config_error = None;
         self.notice = Some((
             format!(
                 "正在读取 {}「{}」的 Kafka 配置…",
@@ -81,7 +141,7 @@ impl KafkaView {
             let result = service
                 .describe_configs_with_cancel(&config, resource_type, &resource_name, cancelled)
                 .await;
-            let _ = this.update_in(cx, |this, _window, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 if this.config_request_id != request_id
                     || this.selected_cluster_id.as_ref() != Some(&cluster_id)
                 {
@@ -89,9 +149,37 @@ impl KafkaView {
                 }
                 this.loading_configs = false;
                 this.config_cancelled = None;
+                if this.config_resource_type != resource_type
+                    || value(&this.config_resource_name, cx) != resource_name
+                    || this.selected_config().as_ref() != Some(&config)
+                {
+                    this.invalidate_config_request();
+                    cx.notify();
+                    return;
+                }
                 match result {
                     Ok(resource) => {
                         this.config_entries = resource.entries;
+                        this.config_snapshot_scope =
+                            Some((cluster_id.clone(), resource_type, resource_name.clone()));
+                        this.config_snapshot_current = true;
+                        this.config_error = None;
+                        if !this.selected_config_key.as_ref().is_some_and(|key| {
+                            this.config_entries.iter().any(|entry| &entry.key == key)
+                        }) {
+                            this.selected_config_key =
+                                this.config_entries.first().map(|entry| entry.key.clone());
+                            this.config_detail_scroll
+                                .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+                        }
+                        if !this.editing_config_key.as_ref().is_some_and(|key| {
+                            this.config_entries
+                                .iter()
+                                .any(|entry| &entry.key == key && entry.can_modify(resource_type))
+                        }) {
+                            this.editing_config_key = None;
+                            set_value(&this.config_value, "", window, cx);
+                        }
                         this.notice = Some((
                             format!(
                                 "已读取 {}「{}」的 {} 个配置项；敏感值不会显示",
@@ -103,6 +191,7 @@ impl KafkaView {
                         ));
                     }
                     Err(error) => {
+                        this.config_error = Some(error.user_message());
                         this.mark_runtime_failure("读取 Kafka 配置", &error);
                         this.notice = Some((
                             format!("读取 Kafka 配置失败：{}", error.user_message()),
@@ -122,6 +211,9 @@ impl KafkaView {
         let Some(entry) = self.config_entries.iter().find(|entry| entry.key == key) else {
             return;
         };
+        self.selected_config_key = Some(key.clone());
+        self.config_detail_scroll
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
         self.editing_config_key = Some(key);
         set_value(
             &self.config_value,
@@ -138,52 +230,15 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.loading_configs || self.updating_config || self.topic_operation {
-            return;
-        }
-        let Some(cluster_id) = self.selected_cluster_id.clone() else {
-            self.notice = Some(("请先选择已保存的 Kafka 集群".into(), true));
-            cx.notify();
-            return;
-        };
-        if !self.read_only.allows_admin() {
-            self.notice = Some((
-                format!(
-                    "{}；请先在配置页开启管理模式",
-                    ramag_domain::error::READ_ONLY_MESSAGE
-                ),
-                true,
-            ));
-            cx.notify();
-            return;
-        }
-        if self.loading_runtime || self.saving || self.deleting || self.testing {
+        if !self.config_write_allowed(&key, cx) {
             return;
         }
         let Some(config) = self.selected_config() else {
-            self.notice = Some(("请先保存并选择 Kafka 集群配置".into(), true));
-            cx.notify();
             return;
         };
+        let cluster_id = config.id.clone();
         let resource_type = self.config_resource_type;
         let resource_name = value(&self.config_resource_name, cx);
-        let Some(entry) = self.config_entries.iter().find(|entry| entry.key == key) else {
-            self.notice = Some(("配置项已失效，请重新读取 Kafka 配置".into(), true));
-            cx.notify();
-            return;
-        };
-        if !entry.can_modify(resource_type) {
-            self.notice = Some((
-                format!(
-                    "配置项「{}」来源为「{}」，只能修改当前资源的动态非敏感配置",
-                    key,
-                    entry.source.label()
-                ),
-                true,
-            ));
-            cx.notify();
-            return;
-        }
         if operation == KafkaConfigUpdateOperation::Set
             && self.editing_config_key.as_deref() != Some(key.as_str())
         {
@@ -212,6 +267,7 @@ impl KafkaView {
             cx.notify();
             return;
         }
+        let request_id = self.config_request_id;
         let view = cx.entity();
         let description = match operation {
             KafkaConfigUpdateOperation::Set => format!(
@@ -242,7 +298,11 @@ impl KafkaView {
             operation == KafkaConfigUpdateOperation::Delete,
             move |window, app| {
                 view.update(app, |this, cx| {
-                    this.execute_config_update(cluster_id, request, window, cx);
+                    if this.config_request_id == request_id
+                        && this.selected_config().as_ref() == Some(&config)
+                    {
+                        this.execute_config_update(cluster_id, request, window, cx);
+                    }
                 });
             },
             window,
@@ -257,20 +317,23 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.updating_config
-            || self.selected_cluster_id.as_ref() != Some(&cluster_id)
-            || !self.read_only.allows_admin()
+        if self.selected_cluster_id.as_ref() != Some(&cluster_id)
+            || !self.config_write_allowed(&request.key, cx)
+            || self.config_resource_type != request.resource_type
+            || value(&self.config_resource_name, cx) != request.resource_name
+            || (request.operation == KafkaConfigUpdateOperation::Set
+                && (self.editing_config_key.as_deref() != Some(request.key.as_str())
+                    || request.value.as_deref() != Some(value(&self.config_value, cx).as_str())))
         {
             return;
         }
-        let config = match self.form_config(cx) {
-            Ok(config) => config,
-            Err(error) => {
-                self.notice = Some((error, true));
-                cx.notify();
-                return;
-            }
+        // Read and write use the same saved connection. Unsaved form edits
+        // must never redirect a confirmed operation to another Broker.
+        let Some(mut config) = self.selected_config() else {
+            return;
         };
+        config.read_only = self.read_only;
+        self.config_snapshot_current = false;
         self.updating_config = true;
         self.config_request_id = self.config_request_id.wrapping_add(1);
         let request_id = self.config_request_id;
@@ -292,9 +355,16 @@ impl KafkaView {
                     return;
                 }
                 this.updating_config = false;
+                if this.config_resource_type != request.resource_type
+                    || value(&this.config_resource_name, cx) != request.resource_name
+                {
+                    this.invalidate_config_request();
+                    cx.notify();
+                    return;
+                }
                 match result {
                     Ok(()) => {
-                        this.editing_config_key = None;
+                        this.invalidate_config_request();
                         set_value(&this.config_value, "", window, cx);
                         this.notice = Some((
                             format!("Kafka 配置「{}」已修改，正在重新读取…", request.key),
@@ -303,6 +373,7 @@ impl KafkaView {
                         this.load_configs(window, cx);
                     }
                     Err(error) => {
+                        this.config_error = Some(error.user_message());
                         this.mark_runtime_failure("修改 Kafka 配置", &error);
                         this.notice = Some((
                             format!("修改 Kafka 配置失败：{}", error.user_message()),
