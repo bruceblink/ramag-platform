@@ -370,6 +370,7 @@ impl KafkaView {
                         this.selected_cluster_id = Some(id);
                         this.clear_schema_registry_snapshot();
                         this.clear_connect_snapshot();
+                        this.invalidate_config_request();
                         this.clear_acl_snapshot();
                         this.invalidate_acl_operation();
                         this.reset_ksqldb_query();

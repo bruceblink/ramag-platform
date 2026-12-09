@@ -7,12 +7,11 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let compact = f32::from(window.viewport_size().width) < 980.0;
-        let read_disabled = self.selected_cluster_id.is_none()
-            || self.loading_configs
-            || self.updating_config
-            || self.saving
-            || self.deleting;
+        let compact = kafka_main_content_width(window) < 900.0;
+        let read_disabled = self.config_read_blocked();
+        let scope_matches = self.config_scope_matches(cx);
+        let has_entries = scope_matches && !self.config_entries.is_empty();
+        let stale = scope_matches && !self.config_snapshot_current;
         let controls = if compact {
             v_flex()
                 .id("kafka-config-query")
@@ -26,7 +25,9 @@ impl KafkaView {
                 ))
                 .child(field(
                     "资源名称",
-                    Input::new(&self.config_resource_name).small(),
+                    Input::new(&self.config_resource_name)
+                        .small()
+                        .disabled(read_disabled),
                     0.0,
                 ))
                 .child(
@@ -61,8 +62,13 @@ impl KafkaView {
                         .min_w_0(),
                 )
                 .child(
-                    flexible_field("资源名称", Input::new(&self.config_resource_name).small())
-                        .min_w_0(),
+                    flexible_field(
+                        "资源名称",
+                        Input::new(&self.config_resource_name)
+                            .small()
+                            .disabled(read_disabled),
+                    )
+                    .min_w_0(),
                 )
                 .child(
                     ramag_ui::clickable_button("kafka-config-read")
@@ -84,12 +90,13 @@ impl KafkaView {
                 .into_any_element()
         };
 
-        let editor = if let Some(key) = self.editing_config_key.clone() {
-            let can_modify = self
-                .config_entries
-                .iter()
-                .find(|entry| entry.key == key)
-                .is_some_and(|entry| entry.can_modify(self.config_resource_type));
+        let editor = if let Some(key) = self
+            .editing_config_key
+            .clone()
+            .filter(|_| scope_matches && self.read_only.allows_admin())
+        {
+            let can_modify = self.config_write_allowed(&key, cx);
+            let submit_key = key.clone();
             v_flex()
                 .id("kafka-config-editor")
                 .debug_selector(|| "kafka-config-editor".into())
@@ -119,10 +126,30 @@ impl KafkaView {
                             div()
                                 .text_xs()
                                 .text_color(theme.muted_foreground)
-                                .child("修改后点击该配置项的“设置”"),
+                                .child("修改后提交确认"),
                         ),
                 )
-                .child(field("新值", Input::new(&self.config_value).small(), 0.0))
+                .child(field(
+                    "新值",
+                    Input::new(&self.config_value).small().disabled(!can_modify),
+                    0.0,
+                ))
+                .child(
+                    ramag_ui::clickable_button("kafka-config-submit")
+                        .debug_selector(|| "kafka-config-submit".into())
+                        .small()
+                        .primary()
+                        .label("提交设置")
+                        .disabled(!can_modify)
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.begin_config_update(
+                                KafkaConfigUpdateOperation::Set,
+                                submit_key.clone(),
+                                window,
+                                cx,
+                            );
+                        })),
+                )
                 .when(!can_modify, |panel| {
                     panel.child(
                         div()
@@ -154,10 +181,11 @@ impl KafkaView {
                 .child(div().w(px(130.0)).flex_none().child("来源"))
                 .child(div().w(px(60.0)).flex_none().child("状态"))
                 .child(div().w(px(150.0)).flex_none().child("操作"))
+                .pr(px(28.0))
                 .into_any_element()
         };
 
-        let list = if self.loading_configs {
+        let list = if self.loading_configs && !has_entries {
             let skeleton_columns = if compact {
                 vec![Some(120.0), None, Some(72.0)]
             } else {
@@ -168,7 +196,7 @@ impl KafkaView {
                 .debug_selector(|| "kafka-config-loading".into())
                 .w_full()
                 .min_w_0()
-                .h(px(if compact { 180.0 } else { 240.0 }))
+                .h(px(if compact { 340.0 } else { 440.0 }))
                 .border_1()
                 .border_color(theme.border)
                 .rounded(px(6.0))
@@ -178,11 +206,30 @@ impl KafkaView {
                     "kafka-config-loading-transition",
                 ))
                 .into_any_element()
-        } else if self.config_entries.is_empty() {
+        } else if !has_entries {
+            let (selector, title, description) = if self.config_error.is_some() {
+                (
+                    "kafka-config-unavailable",
+                    "尚无可用配置",
+                    "读取失败，请重试",
+                )
+            } else if scope_matches && self.config_snapshot_current {
+                (
+                    "kafka-config-empty",
+                    "无配置项",
+                    "本次 Broker 查询未返回配置项",
+                )
+            } else {
+                (
+                    "kafka-config-unread",
+                    "尚未读取 Kafka 配置",
+                    "选择 Topic 或 Broker，输入资源名称后读取",
+                )
+            };
             v_flex()
-                .id("kafka-config-empty")
-                .debug_selector(|| "kafka-config-empty".into())
-                .h(px(if compact { 180.0 } else { 240.0 }))
+                .id(selector)
+                .debug_selector(move || selector.into())
+                .h(px(if compact { 340.0 } else { 440.0 }))
                 .items_center()
                 .justify_center()
                 .gap(px(5.0))
@@ -190,13 +237,13 @@ impl KafkaView {
                     div()
                         .text_sm()
                         .text_color(theme.muted_foreground)
-                        .child("尚未读取 Kafka 配置"),
+                        .child(title),
                 )
                 .child(
                     div()
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child("选择 Topic 或 Broker，输入资源名称后读取"),
+                        .child(description),
                 )
                 .into_any_element()
         } else {
@@ -210,6 +257,7 @@ impl KafkaView {
                         .collect::<Vec<_>>()
                 }),
             )
+            .track_scroll(&self.config_list_scroll)
             .id("kafka-config-list")
             .debug_selector(|| "kafka-config-list".into())
             .w_full()
@@ -221,6 +269,33 @@ impl KafkaView {
             .into_any_element()
         };
 
+        let list_panel = h_flex()
+            .id("kafka-config-list-panel")
+            .debug_selector(|| "kafka-config-list-panel".into())
+            .w_full()
+            .min_w_0()
+            .items_stretch()
+            .child(div().flex_1().min_w_0().child(list))
+            .when(has_entries, |panel| {
+                panel.child(
+                    div()
+                        .id("kafka-config-list-v-scrollbar")
+                        .debug_selector(|| "kafka-config-list-v-scrollbar".into())
+                        .w(px(16.0))
+                        .flex_none()
+                        .bg(theme.scrollbar)
+                        .child(
+                            Scrollbar::vertical(&self.config_list_scroll)
+                                .mode(ScrollbarMode::Always),
+                        ),
+                )
+            });
+        let detail = self
+            .selected_config_key
+            .as_ref()
+            .filter(|_| scope_matches)
+            .and_then(|key| self.config_entries.iter().find(|entry| &entry.key == key))
+            .map(|entry| self.render_config_detail(entry, cx).into_any_element());
         v_flex()
             .id("kafka-remote-config")
             .debug_selector(|| "kafka-remote-config".into())
@@ -236,9 +311,46 @@ impl KafkaView {
                 &theme,
             ))
             .child(controls)
+            .when_some(self.config_error.as_ref(), |panel, error| {
+                panel.child(
+                    div()
+                        .id("kafka-config-error")
+                        .debug_selector(|| "kafka-config-error".into())
+                        .role(gpui_kit::Role::Alert)
+                        .w_full()
+                        .min_w_0()
+                        .max_h(px(92.0))
+                        .overflow_y_scroll()
+                        .child(
+                            ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                                ramag_ui::pulse_ui::PulseStatus::Failed,
+                                "配置操作未成功",
+                                error.clone(),
+                                cx,
+                            )
+                            .whitespace_normal(),
+                        ),
+                )
+            })
+            .when(stale, |panel| {
+                panel.child(
+                    ramag_ui::pulse_ui::pulse_status_notice_with_label(
+                        ramag_ui::pulse_ui::PulseStatus::Warming,
+                        "已有快照",
+                        "配置非最新，仅供浏览；成功读取前禁止修改。",
+                        cx,
+                    )
+                    .id("kafka-config-stale")
+                    .debug_selector(|| "kafka-config-stale".into())
+                    .role(gpui_kit::Role::Status),
+                )
+            })
+            .when(has_entries || self.loading_configs, |panel| {
+                panel.child(list_header)
+            })
+            .child(list_panel)
+            .when_some(detail, |panel, detail| panel.child(detail))
             .child(editor)
-            .child(list_header)
-            .child(list)
             .child(div().text_xs().text_color(theme.muted_foreground).child(
                 if self.read_only.allows_admin() {
                     "仅动态且非敏感配置可修改；每次设置或删除覆盖前都会再次确认。"
@@ -268,6 +380,7 @@ impl KafkaView {
                     )
                 })
                 .small()
+                .disabled(self.config_read_blocked())
                 .label(resource_type.label())
                 .when(selected, |button| button.primary())
                 .when(!selected, |button| button.ghost())
@@ -279,193 +392,7 @@ impl KafkaView {
             )
         })
     }
-
-    fn render_config_entry(
-        &self,
-        entry: KafkaConfigEntry,
-        compact: bool,
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::AnyElement {
-        let theme = cx.theme().clone();
-        let key = entry.key.clone();
-        let entry_selector = format!("kafka-config-entry-{key}");
-        let can_modify = entry.can_modify(self.config_resource_type);
-        let selected = self.editing_config_key.as_deref() == Some(key.as_str());
-        let status = if entry.is_sensitive {
-            "敏感"
-        } else if entry.is_read_only {
-            "只读"
-        } else if can_modify {
-            "可修改"
-        } else if entry.is_default {
-            "默认"
-        } else {
-            "不可修改"
-        };
-        let value = entry.display_value();
-        let source = entry.source.label();
-        let disabled = !can_modify
-            || self.loading_configs
-            || self.updating_config
-            || !self.read_only.allows_admin();
-        let set_key = key.clone();
-        let delete_key = key.clone();
-        let set_selector = set_key.clone();
-        let delete_selector = delete_key.clone();
-        let actions = h_flex()
-            .gap(px(6.0))
-            .when(compact, |row| row.w_full().min_w_0())
-            .child(
-                ramag_ui::clickable_button(SharedString::from(format!("kafka-config-set-{key}")))
-                    .debug_selector(move || format!("kafka-config-set-{set_selector}"))
-                    .outline()
-                    .small()
-                    .label("设置")
-                    .when(compact, |button| button.flex_1())
-                    .disabled(disabled)
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.begin_config_update(
-                            KafkaConfigUpdateOperation::Set,
-                            set_key.clone(),
-                            window,
-                            cx,
-                        );
-                    })),
-            )
-            .child(
-                ramag_ui::clickable_button(SharedString::from(format!(
-                    "kafka-config-delete-{key}"
-                )))
-                .debug_selector(move || format!("kafka-config-delete-{delete_selector}"))
-                .danger()
-                .small()
-                .label("删除覆盖")
-                .when(compact, |button| button.flex_1())
-                .disabled(disabled)
-                .on_click(cx.listener(
-                    move |this, _: &ClickEvent, window, cx| {
-                        this.begin_config_update(
-                            KafkaConfigUpdateOperation::Delete,
-                            delete_key.clone(),
-                            window,
-                            cx,
-                        );
-                    },
-                )),
-            );
-
-        let row = if compact {
-            v_flex()
-                .w_full()
-                .min_w_0()
-                .gap(px(7.0))
-                .px(px(12.0))
-                .py(px(10.0))
-                .border_b_1()
-                .border_color(theme.border)
-                .when(selected, |row| row.bg(theme.accent.opacity(0.08)))
-                .child(
-                    h_flex()
-                        .w_full()
-                        .min_w_0()
-                        .justify_between()
-                        .gap(px(8.0))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_sm()
-                                .truncate()
-                                .child(key.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_xs()
-                                .text_color(if can_modify {
-                                    theme.accent
-                                } else {
-                                    theme.muted_foreground
-                                })
-                                .child(source),
-                        ),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .truncate()
-                        .child(value),
-                )
-                .child(
-                    h_flex()
-                        .w_full()
-                        .min_w_0()
-                        .justify_between()
-                        .gap(px(8.0))
-                        .when(compact, |row| row.flex_col().items_stretch())
-                        .child(
-                            div()
-                                .flex_none()
-                                .min_w_0()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(status),
-                        )
-                        .child(actions),
-                )
-        } else {
-            h_flex()
-                .w_full()
-                .min_w_0()
-                .items_center()
-                .gap(px(10.0))
-                .px(px(12.0))
-                .py(px(9.0))
-                .border_b_1()
-                .border_color(theme.border)
-                .when(selected, |row| row.bg(theme.accent.opacity(0.08)))
-                .child(
-                    div()
-                        .w(px(240.0))
-                        .flex_none()
-                        .min_w_0()
-                        .text_sm()
-                        .truncate()
-                        .child(key),
-                )
-                .child(div().flex_1().min_w_0().text_xs().truncate().child(value))
-                .child(
-                    div()
-                        .w(px(130.0))
-                        .flex_none()
-                        .min_w_0()
-                        .text_xs()
-                        .text_color(if can_modify {
-                            theme.accent
-                        } else {
-                            theme.muted_foreground
-                        })
-                        .truncate()
-                        .child(source),
-                )
-                .child(
-                    div()
-                        .w(px(60.0))
-                        .flex_none()
-                        .text_xs()
-                        .text_color(if can_modify {
-                            theme.accent
-                        } else {
-                            theme.muted_foreground
-                        })
-                        .child(status),
-                )
-                .child(actions)
-        };
-        row.debug_selector(move || entry_selector.clone())
-            .into_any_element()
-    }
 }
+
+#[path = "remote_config_entries.rs"]
+mod remote_config_entries;

@@ -2282,11 +2282,18 @@ Sprite 执行格式、Clippy 和 Kafka 定向回归；GitHub Desktop CI 通过�
 `cargo clippy-all`、`make size-check log-check`、`git diff --check` 与
 `cargo test --locked -p ramag-tool-kafka -- --test-threads=1` 通过（52 项通过、0 失败、0 忽略）。
 回归包含明暗主题、三档窗口尺寸、同筛选快照失败与恢复、完整规则身份、过期确认拒绝、折叠与只读保护。
-三平台 PR CI、真实 ACL Broker 及原生窗口专项验收仍待完成，不以本地模拟测试替代。
+[Desktop CI #48214590709](https://github.com/bruceblink/ramag-platform/actions/runs/48214590709) 源码质量及 Linux/macOS/Windows 三平台门禁全部通过；
+PR #18 经 Rebase 合并至 `757fe7e0179853cd6e01de213afe5d35a184b093`，已合并远端分支删除。
+真实 ACL Broker 及原生窗口专项验收仍待完成，不以本地模拟测试替代。
 
-第九切片（KUI-8B）：配置管理工作区。先完成 KUI-8A 的三平台 CI 和合并，再重构配置资源查询、条目列表、
-详情与写入表单；保留只读保护、敏感值保护、精确确认和请求代次，不扩大现有配置修改能力。
-区分未读取、读取中、空结果、失败及陈旧快照；验证切换资源、失败恢复、长值、窄窗口、独立滚动及双主题。
+第九切片（KUI-8B）：配置管理工作区。区分未读取、读取中、成功空结果、失败及陈旧快照；同一资源刷新失败保留快照和草稿，
+重新读取成功前禁止修改。资源或集群切换及保存连接配置使旧快照失效；按集群、资源类型、资源名称和请求代次校验结果。
+读取和修改使用同一已保存连接，未保存的连接表单不能重定向已确认的 Admin 请求；确认绑定资源、配置键和操作，设置时核对原草稿值。
+保留只读、敏感值和动态配置来源限制；写入失败不允许基于旧快照再次修改，写入成功后重新读取。
+列表和详情独立滚动；长值完整详情、窄窗口和双主题纳入回归。
+2026-12-09，Sprite Linux 基于 `757fe7e0` 复验：`cargo fmt-check`、`cargo clippy-all`、
+`make size-check log-check`、`git diff --check`、`cargo test --locked -p ramag-tool-kafka -- --test-threads=1` 全部通过；
+53 项测试通过，0 失败、0 忽略。三平台 PR CI、真实 Broker 配置修改及原生窗口专项验收仍待完成。
 最后切片（KUI-9）：Kafka 工作台整体视觉与交互验收；执行全部阶段回归，分别记录三平台 CI、
 真实服务及原生窗口证据，未取得的证据保持待验证。不改变现有业务接口。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
