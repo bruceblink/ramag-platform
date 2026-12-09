@@ -2359,8 +2359,26 @@ Sprite 专用 Connect 配置删除该 plugin.path，并设置 plugin.discovery=s
 Rustfmt、完整 workspace 严格 Clippy、双后端全目标严格 Clippy、源码尺寸、日志规范与 diff 检查通过。
 证据位于 Sprite 既有 ramag-docker-test 目录：connect-expanded-status.json、connect-integration.log、
 connect-before-fix.log、connect-after-fix.log、connect-status-integration.log、connect-combined-lib.log、connect-workbench.log。
-本次 Connect 修复的三平台 PR CI 待验收；真实 Schema Registry、ksqlDB、Broker exporter、
-完整原生窗口视觉/交互、系统辅助功能及跨 DPI 验收仍待完成；不以 headless 或 Broker 测试替代。
+[Desktop CI #48253902715](https://github.com/bruceblink/ramag-platform/actions/runs/48253902715)
+通过；PR #22 经 Rebase 合并至 `a7ef759b5cac62cf62286c55f72c0d3b36de4118`。
+
+2026-12-09，基于 `a7ef759b5` 完成隔离 Schema Registry 8.3.1 的真实 REST 与扩展 Rust 集成验收。
+使用现有 Kafka 4.0.0 Broker（127.0.0.1:19092）、Schema Registry（127.0.0.1:18081）
+及独立内部主题 `_ramag_schema_registry_test`。首次启动无法订阅内部主题；确认该主题的单分区
+Leader 和 ISR 正常后重启原容器，REST 返回空 Subject 列表。
+沿用 Windows 测试脚本的两版 JSON Schema 夹具，在隔离服务中注册后回读 Subject、Version 和内容。
+扩展测试覆盖 Subject 列表、版本列表 [1, 2]、两个版本的完整 JSON、有效且不同的注册 ID、
+Schema 类型及不存在的 Version 3 映射为 NotFound；显式配置 Registry 后缺少 Broker 配置不再静默跳过。
+重新编译后实际集成测试 1 项、基础设施双后端单元测试 50 项、Kafka 工作台 55 项、共享 UI 212 项通过，共 318 项，无失败。
+Rustfmt、workspace 全目标严格 Clippy、双后端全目标严格 Clippy、源码尺寸、日志规范与 diff 检查通过。
+复跑：仅对隔离夹具设置 `RAMAG_TEST_SCHEMA_REGISTRY=http://127.0.0.1:18081` 和
+`RAMAG_TEST_KAFKA_BOOTSTRAP=127.0.0.1:19092`，执行
+`cargo test --locked -p ramag-infra-kafka --no-default-features --features cmake-build --test docker_kafka -- docker_schema_registry::docker_schema_registry_reads_versions_and_latest_content --exact --test-threads=1`。
+证据位于 Sprite 的 `/home/sprite/workspace/ramag-docker-test`：schema-empty-subjects.json、
+schema-subjects.json、schema-versions.json、schema-v1.json、schema-v2.json、schema-expanded-integration.log、
+schema-combined-lib.log、schema-transport-clippy.log、schema-workspace-clippy.log、schema-workbench-retry.log。
+本轮不改变生产适配器或部署配置；三平台 PR CI 待验收。
+真实 ksqlDB、Broker exporter、完整原生窗口视觉/交互、系统辅助功能、跨 DPI 和生产安全配置兼容性仍待验收。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。

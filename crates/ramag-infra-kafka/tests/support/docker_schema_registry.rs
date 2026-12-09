@@ -1,7 +1,7 @@
 //! Docker-backed Schema Registry version and content integration tests.
 use super::*;
 
-use ramag_domain::traits::KafkaSchemaRegistryDriver;
+use ramag_domain::{error::KafkaErrorCategory, traits::KafkaSchemaRegistryDriver};
 use ramag_infra_kafka::SchemaRegistryHttpDriver;
 
 fn docker_schema_registry_endpoint() -> Option<String> {
@@ -24,19 +24,43 @@ fn docker_schema_registry_reads_versions_and_latest_content()
     let Some(endpoint) = docker_schema_registry_endpoint() else {
         return Ok(());
     };
-    let Some(bootstrap) = docker_bootstrap() else {
-        return Ok(());
-    };
+    let bootstrap =
+        docker_bootstrap().ok_or("Schema Registry fixture requires RAMAG_TEST_KAFKA_BOOTSTRAP")?;
     let mut config = KafkaClusterConfig::new("ramag-docker-schema-registry", vec![bootstrap]);
     config.schema_registry.endpoint = Some(endpoint);
     let driver = SchemaRegistryHttpDriver::new()?;
 
-    let versions = smol::block_on(driver.list_versions(&config, "ramag.integration.orders-value"))?;
+    let subject = "ramag.integration.orders-value";
+    let subjects = smol::block_on(driver.list_subjects(&config))?;
+    assert!(subjects.iter().any(|item| item.name == subject));
+    let versions = smol::block_on(driver.list_versions(&config, subject))?;
     assert_eq!(versions, vec![1, 2]);
-    let detail = smol::block_on(driver.get_version(&config, "ramag.integration.orders-value", 2))?;
-    assert_eq!(detail.subject, "ramag.integration.orders-value");
-    assert_eq!(detail.version, 2);
-    assert!(detail.schema.contains("status"));
-    assert_eq!(detail.schema_type.as_deref(), Some("JSON"));
+
+    let first = smol::block_on(driver.get_version(&config, subject, 1))?;
+    let latest = smol::block_on(driver.get_version(&config, subject, 2))?;
+    for (detail, version) in [(&first, 1), (&latest, 2)] {
+        detail.validate()?;
+        assert_eq!(detail.subject, subject);
+        assert_eq!(detail.version, version);
+        assert!(detail.id > 0);
+        assert_eq!(detail.schema_type.as_deref(), Some("JSON"));
+    }
+    assert_ne!(first.id, latest.id);
+    let first_schema: serde_json::Value = serde_json::from_str(&first.schema)?;
+    let latest_schema: serde_json::Value = serde_json::from_str(&latest.schema)?;
+    assert_eq!(
+        first_schema,
+        serde_json::json!({"type": "object", "properties": {"id": {"type": "integer"}}})
+    );
+    assert_eq!(
+        latest_schema,
+        serde_json::json!({"type": "object", "properties": {"id": {"type": "integer"}, "status": {"type": "string"}}})
+    );
+
+    let missing = smol::block_on(driver.get_version(&config, subject, 3));
+    assert!(matches!(
+        missing,
+        Err(DomainError::Kafka(error)) if error.category == KafkaErrorCategory::NotFound
+    ));
     Ok(())
 }
