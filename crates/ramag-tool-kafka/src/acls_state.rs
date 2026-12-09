@@ -20,13 +20,23 @@ impl KafkaView {
         self.acls.clear();
         self.selected_acl = None;
         self.acls_loaded = false;
+        self.acl_snapshot_filter = None;
         self.acl_error = None;
+        self.acl_scroll
+            .0
+            .borrow()
+            .base_handle
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+        self.acl_detail_scroll
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
     }
 
     /// 清空当前集群的 ACL 快照和表单，避免切换集群时短暂展示旧规则。
     pub(crate) fn reset_acl_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_acl_snapshot();
         self.invalidate_acl_operation();
+        self.acl_filter_expanded = false;
+        self.acl_create_expanded = false;
         self.acl_filter_resource_type = None;
         self.acl_filter_pattern_type = None;
         self.acl_filter_operation = None;
@@ -41,6 +51,56 @@ impl KafkaView {
         set_value(&self.acl_principal, "", window, cx);
         set_value(&self.acl_host, "*", window, cx);
         set_value(&self.acl_resource_name, "", window, cx);
+    }
+
+    pub(crate) fn acl_read_blocked(&self) -> bool {
+        self.selected_cluster_id.is_none()
+            || self.loading_runtime
+            || self.loading_acls
+            || self.acl_operation
+            || self.saving
+            || self.deleting
+    }
+
+    pub(crate) fn acl_admin_blocked(&self) -> bool {
+        self.acl_read_blocked() || !self.read_only.allows_admin()
+    }
+
+    pub(crate) fn acl_filter_matches_snapshot(&self, cx: &App) -> bool {
+        self.acl_snapshot_filter.as_ref() == Some(&self.current_acl_filter(cx))
+    }
+
+    pub(crate) fn acl_filter_count(&self, cx: &App) -> usize {
+        let filter = self.current_acl_filter(cx);
+        [
+            filter.principal.is_some(),
+            filter.host.is_some(),
+            filter.resource_type.is_some(),
+            filter.resource_name.is_some(),
+            filter.pattern_type.is_some(),
+            filter.operation.is_some(),
+            filter.permission.is_some(),
+        ]
+        .into_iter()
+        .filter(|active| *active)
+        .count()
+    }
+
+    pub(crate) fn acl_snapshot_current(&self, cx: &App) -> bool {
+        self.acls_loaded
+            && self.acl_error.is_none()
+            && !self.loading_acls
+            && !self.loading_runtime
+            && self.acl_filter_matches_snapshot(cx)
+    }
+
+    pub(crate) fn acl_delete_allowed(&self, cx: &App) -> bool {
+        !self.acl_admin_blocked()
+            && self.acl_snapshot_current(cx)
+            && self
+                .selected_acl
+                .as_ref()
+                .is_some_and(|selected| self.acls.contains(selected))
     }
 
     fn current_acl_filter(&self, cx: &App) -> KafkaAclFilter {
@@ -95,6 +155,9 @@ impl KafkaView {
             cx.notify();
             return;
         }
+        if self.acl_snapshot_filter.as_ref() != Some(&filter) {
+            self.clear_acl_snapshot();
+        }
         self.acl_request_id = self.acl_request_id.wrapping_add(1);
         let request_id = self.acl_request_id;
         let cluster_id = config.id.clone();
@@ -102,6 +165,7 @@ impl KafkaView {
         let service = self.service.clone();
         self.acl_cancelled = Some(cancelled.clone());
         self.loading_acls = true;
+        self.acls_loaded = false;
         self.acl_error = None;
         self.notice = Some(("正在读取 Kafka ACL…".into(), false));
         cx.spawn_in(window, async move |this, cx| {
@@ -116,6 +180,14 @@ impl KafkaView {
                 }
                 this.loading_acls = false;
                 this.acl_cancelled = None;
+                if this.current_acl_filter(cx) != filter {
+                    // Some programmatic input changes do not emit Change events.
+                    // A late response must not restore a previous filter's snapshot.
+                    this.clear_acl_snapshot();
+                    this.notice = Some(("ACL 筛选条件已改变，请重新读取".into(), false));
+                    cx.notify();
+                    return;
+                }
                 match result {
                     Ok(acls) => {
                         let selected = this
@@ -126,12 +198,12 @@ impl KafkaView {
                         this.acls = acls;
                         this.selected_acl = selected.or_else(|| this.acls.first().cloned());
                         this.acls_loaded = true;
+                        this.acl_snapshot_filter = Some(filter);
                         this.acl_error = None;
                         this.notice = Some((format!("已读取 {count} 条 Kafka ACL"), false));
                     }
                     Err(error) => {
-                        this.acls.clear();
-                        this.selected_acl = None;
+                        // Same-filter snapshots remain inspectable, but never writable.
                         this.acls_loaded = false;
                         this.acl_error = Some(error.user_message());
                         this.mark_runtime_failure("读取 Kafka ACL", &error);
@@ -150,19 +222,17 @@ impl KafkaView {
 
     pub(crate) fn select_acl(&mut self, acl: KafkaAcl, cx: &mut Context<Self>) {
         if self.acls.iter().any(|candidate| candidate == &acl) {
+            if self.selected_acl.as_ref() != Some(&acl) {
+                self.acl_detail_scroll
+                    .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+            }
             self.selected_acl = Some(acl);
             cx.notify();
         }
     }
 
     pub(crate) fn begin_create_acl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.acl_operation
-            || self.loading_acls
-            || self.loading_runtime
-            || self.saving
-            || self.deleting
-            || !self.read_only.allows_admin()
-        {
+        if self.acl_admin_blocked() {
             return;
         }
         let Some(config) = self.selected_config() else {
@@ -176,7 +246,9 @@ impl KafkaView {
                 return;
             }
         };
-        let description = format_acl_confirmation("创建", &acl);
+        let description = format_acl_confirmation("创建", &config.name, &acl);
+        let request_id = self.acl_request_id;
+        let operation_id = self.acl_operation_id;
         let view = cx.entity();
         ramag_ui::open_confirm(
             "创建 Kafka ACL？",
@@ -185,7 +257,9 @@ impl KafkaView {
             false,
             move |window, app| {
                 view.update(app, |this, cx| {
-                    this.execute_acl_operation(config, acl, true, window, cx);
+                    if this.acl_request_id == request_id && this.acl_operation_id == operation_id {
+                        this.execute_acl_operation(config, acl, true, window, cx);
+                    }
                 });
             },
             window,
@@ -194,13 +268,7 @@ impl KafkaView {
     }
 
     pub(crate) fn begin_delete_acl(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.acl_operation
-            || self.loading_acls
-            || self.loading_runtime
-            || self.saving
-            || self.deleting
-            || !self.read_only.allows_admin()
-        {
+        if !self.acl_delete_allowed(cx) {
             return;
         }
         let Some(config) = self.selected_config() else {
@@ -209,7 +277,9 @@ impl KafkaView {
         let Some(acl) = self.selected_acl.clone() else {
             return;
         };
-        let description = format_acl_confirmation("删除", &acl);
+        let description = format_acl_confirmation("删除", &config.name, &acl);
+        let request_id = self.acl_request_id;
+        let operation_id = self.acl_operation_id;
         let view = cx.entity();
         ramag_ui::open_confirm(
             "删除 Kafka ACL？",
@@ -218,7 +288,12 @@ impl KafkaView {
             true,
             move |window, app| {
                 view.update(app, |this, cx| {
-                    this.execute_acl_operation(config, acl, false, window, cx);
+                    if this.acl_request_id == request_id
+                        && this.acl_operation_id == operation_id
+                        && this.selected_acl.as_ref() == Some(&acl)
+                    {
+                        this.execute_acl_operation(config, acl, false, window, cx);
+                    }
                 });
             },
             window,
@@ -234,9 +309,10 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.acl_operation
-            || !self.read_only.allows_admin()
+        if self.acl_admin_blocked()
             || self.selected_cluster_id.as_ref() != Some(&config.id)
+            || (!create
+                && (!self.acl_delete_allowed(cx) || self.selected_acl.as_ref() != Some(&acl)))
         {
             return;
         }
@@ -268,9 +344,9 @@ impl KafkaView {
                 this.acl_operation = false;
                 match result {
                     Ok(()) => {
-                        this.selected_acl = create.then_some(acl.clone());
-                        this.acls_loaded = false;
-                        this.acl_error = None;
+                        // A successful write invalidates the prior snapshot; only the
+                        // broker's next successful read can establish current rules.
+                        this.clear_acl_snapshot();
                         this.notice = Some((
                             if create {
                                 "Kafka ACL 已创建，正在刷新列表".into()
@@ -282,6 +358,9 @@ impl KafkaView {
                         this.load_acls(config, window, cx);
                     }
                     Err(error) => {
+                        // A failed transport may have applied the operation remotely.
+                        this.acls_loaded = false;
+                        this.acl_error = Some(error.user_message());
                         this.mark_runtime_failure(
                             if create {
                                 "创建 Kafka ACL"
@@ -308,9 +387,9 @@ impl KafkaView {
     }
 }
 
-fn format_acl_confirmation(action: &str, acl: &KafkaAcl) -> String {
+fn format_acl_confirmation(action: &str, cluster: &str, acl: &KafkaAcl) -> String {
     format!(
-        "将{action}规则：Principal={}，Host={}，Resource={}/{}，Pattern={}，Operation={}，Permission={}。请求会直接发送到当前 Kafka 集群。",
+        "将在集群「{cluster}」{action}规则：Principal={}，Host={}，Resource={}/{}，Pattern={}，Operation={}，Permission={}。请求会直接发送到当前 Kafka 集群。",
         acl.principal,
         acl.host,
         acl.resource_type.label(),

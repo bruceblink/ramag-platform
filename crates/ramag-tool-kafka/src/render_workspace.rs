@@ -34,7 +34,7 @@ impl KafkaView {
         }
         if section == KafkaSection::Acls
             && !self.loading_runtime
-            && !self.acls_loaded
+            && !self.acl_snapshot_current(cx)
             && let Some(config) = self.selected_config()
         {
             self.load_acls(config, window, cx);

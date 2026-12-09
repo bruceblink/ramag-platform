@@ -11,6 +11,7 @@ impl KafkaView {
         let label = current.map(KafkaAclResourceType::label).unwrap_or("全部");
         ramag_ui::clickable_button("kafka-acl-filter-resource-type")
             .small()
+            .disabled(self.acl_read_blocked())
             .w_full()
             .label(format!("{label} ▾"))
             .pointer_dropdown_menu_with_anchor(
@@ -35,8 +36,14 @@ impl KafkaView {
                             })
                             .on_click(move |_, _, app| {
                                 entity.update(app, |this, cx| {
-                                    this.acl_filter_resource_type = option;
-                                    cx.notify();
+                                    if !this.acl_read_blocked()
+                                        && this.acl_filter_resource_type != option
+                                    {
+                                        this.acl_filter_resource_type = option;
+                                        this.clear_acl_snapshot();
+                                        this.notice = None;
+                                        cx.notify();
+                                    }
                                 });
                             }),
                         );
@@ -55,6 +62,7 @@ impl KafkaView {
         let label = current.map(KafkaAclPatternType::label).unwrap_or("全部");
         ramag_ui::clickable_button("kafka-acl-filter-pattern-type")
             .small()
+            .disabled(self.acl_read_blocked())
             .w_full()
             .label(format!("{label} ▾"))
             .pointer_dropdown_menu_with_anchor(
@@ -75,8 +83,14 @@ impl KafkaView {
                             })
                             .on_click(move |_, _, app| {
                                 entity.update(app, |this, cx| {
-                                    this.acl_filter_pattern_type = option;
-                                    cx.notify();
+                                    if !this.acl_read_blocked()
+                                        && this.acl_filter_pattern_type != option
+                                    {
+                                        this.acl_filter_pattern_type = option;
+                                        this.clear_acl_snapshot();
+                                        this.notice = None;
+                                        cx.notify();
+                                    }
                                 });
                             }),
                         );
@@ -92,6 +106,7 @@ impl KafkaView {
         let label = current.map(KafkaAclOperation::label).unwrap_or("全部");
         ramag_ui::clickable_button("kafka-acl-filter-operation")
             .small()
+            .disabled(self.acl_read_blocked())
             .w_full()
             .label(format!("{label} ▾"))
             .pointer_dropdown_menu_with_anchor(
@@ -120,8 +135,14 @@ impl KafkaView {
                             })
                             .on_click(move |_, _, app| {
                                 entity.update(app, |this, cx| {
-                                    this.acl_filter_operation = option;
-                                    cx.notify();
+                                    if !this.acl_read_blocked()
+                                        && this.acl_filter_operation != option
+                                    {
+                                        this.acl_filter_operation = option;
+                                        this.clear_acl_snapshot();
+                                        this.notice = None;
+                                        cx.notify();
+                                    }
                                 });
                             }),
                         );
@@ -137,6 +158,7 @@ impl KafkaView {
         let label = current.map(KafkaAclPermission::label).unwrap_or("全部");
         ramag_ui::clickable_button("kafka-acl-filter-permission")
             .small()
+            .disabled(self.acl_read_blocked())
             .w_full()
             .label(format!("{label} ▾"))
             .pointer_dropdown_menu_with_anchor(
@@ -156,8 +178,14 @@ impl KafkaView {
                             })
                             .on_click(move |_, _, app| {
                                 entity.update(app, |this, cx| {
-                                    this.acl_filter_permission = option;
-                                    cx.notify();
+                                    if !this.acl_read_blocked()
+                                        && this.acl_filter_permission != option
+                                    {
+                                        this.acl_filter_permission = option;
+                                        this.clear_acl_snapshot();
+                                        this.notice = None;
+                                        cx.notify();
+                                    }
                                 });
                             }),
                         );
@@ -172,6 +200,7 @@ impl KafkaView {
         let entity = cx.entity();
         ramag_ui::clickable_button("kafka-acl-resource-type")
             .small()
+            .disabled(self.acl_admin_blocked())
             .w_full()
             .label(format!("{} ▾", current.label()))
             .pointer_dropdown_menu_with_anchor(
@@ -192,8 +221,10 @@ impl KafkaView {
                             })
                             .on_click(move |_, _, app| {
                                 entity.update(app, |this, cx| {
-                                    this.acl_resource_type = option;
-                                    cx.notify();
+                                    if !this.acl_admin_blocked() {
+                                        this.acl_resource_type = option;
+                                        cx.notify();
+                                    }
                                 });
                             }),
                         );
@@ -208,6 +239,7 @@ impl KafkaView {
         let entity = cx.entity();
         ramag_ui::clickable_button("kafka-acl-pattern-type")
             .small()
+            .disabled(self.acl_admin_blocked())
             .w_full()
             .label(format!("{} ▾", current.label()))
             .pointer_dropdown_menu_with_anchor(
@@ -223,8 +255,10 @@ impl KafkaView {
                             })
                             .on_click(move |_, _, app| {
                                 entity.update(app, |this, cx| {
-                                    this.acl_pattern_type = option;
-                                    cx.notify();
+                                    if !this.acl_admin_blocked() {
+                                        this.acl_pattern_type = option;
+                                        cx.notify();
+                                    }
                                 });
                             }),
                         );
@@ -239,6 +273,7 @@ impl KafkaView {
         let entity = cx.entity();
         ramag_ui::clickable_button("kafka-acl-operation")
             .small()
+            .disabled(self.acl_admin_blocked())
             .w_full()
             .label(format!("{} ▾", current.label()))
             .pointer_dropdown_menu_with_anchor(
@@ -266,8 +301,10 @@ impl KafkaView {
                             })
                             .on_click(move |_, _, app| {
                                 entity.update(app, |this, cx| {
-                                    this.acl_operation_kind = option;
-                                    cx.notify();
+                                    if !this.acl_admin_blocked() {
+                                        this.acl_operation_kind = option;
+                                        cx.notify();
+                                    }
                                 });
                             }),
                         );
@@ -282,6 +319,7 @@ impl KafkaView {
         let entity = cx.entity();
         ramag_ui::clickable_button("kafka-acl-permission")
             .small()
+            .disabled(self.acl_admin_blocked())
             .w_full()
             .label(format!("{} ▾", current.label()))
             .pointer_dropdown_menu_with_anchor(
@@ -297,8 +335,10 @@ impl KafkaView {
                             })
                             .on_click(move |_, _, app| {
                                 entity.update(app, |this, cx| {
-                                    this.acl_permission = option;
-                                    cx.notify();
+                                    if !this.acl_admin_blocked() {
+                                        this.acl_permission = option;
+                                        cx.notify();
+                                    }
                                 });
                             }),
                         );
