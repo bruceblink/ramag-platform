@@ -93,7 +93,9 @@ impl KafkaView {
                             .connect_selected_connector
                             .as_ref()
                             .is_some_and(|selected| {
-                                !connectors.iter().any(|connector| &connector.name == selected)
+                                !connectors
+                                    .iter()
+                                    .any(|connector| &connector.name == selected)
                             });
                         if selection_removed {
                             this.connect_selected_connector = None;
@@ -187,11 +189,7 @@ impl KafkaView {
                     "读取失败，请刷新重试",
                 )
             } else if self.connectors_loaded {
-                (
-                    "kafka-connect-empty",
-                    "空列表",
-                    "本次读取未返回连接器",
-                )
+                ("kafka-connect-empty", "空列表", "本次读取未返回连接器")
             } else {
                 (
                     "kafka-connect-unread",
@@ -321,7 +319,7 @@ impl KafkaView {
                                         .on_click(cx.listener(
                                             |this, _: &ClickEvent, window, cx| {
                                                 if let Some(config) = this.selected_config() {
-                                                    this.load_connect_connectors(config, window, cx);
+                                                    this.load_connectors(config, window, cx);
                                                 }
                                             },
                                         )),
@@ -458,7 +456,6 @@ fn connector_empty_state(
                 .child(detail),
         )
 }
-
 
 fn connector_row(
     index: usize,

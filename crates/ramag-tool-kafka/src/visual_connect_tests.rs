@@ -163,7 +163,10 @@ fn kafka_connect_retains_snapshot_and_selected_task_details(cx: &mut TestAppCont
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("kafka-connect-no-match").is_some());
-        assert!(cx.debug_bounds("kafka-connect-selection-filtered").is_some());
+        assert!(
+            cx.debug_bounds("kafka-connect-selection-filtered")
+                .is_some()
+        );
         assert!(cx.debug_bounds("kafka-connect-detail-scroll").is_some());
         cx.update(|window, app| {
             view.update(app, |view, cx| {

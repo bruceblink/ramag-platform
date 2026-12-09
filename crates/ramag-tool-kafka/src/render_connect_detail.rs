@@ -124,7 +124,9 @@ impl KafkaView {
                     .when_some(task.trace.as_ref(), |row, trace| {
                         row.child(
                             div()
-                                .id(SharedString::from(format!("kafka-connect-task-trace-{index}")))
+                                .id(SharedString::from(format!(
+                                    "kafka-connect-task-trace-{index}"
+                                )))
                                 .debug_selector(move || format!("kafka-connect-task-trace-{index}"))
                                 .min_w_0()
                                 .whitespace_normal()
