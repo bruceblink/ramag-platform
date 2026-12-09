@@ -274,8 +274,10 @@ pub struct KafkaView {
     loading_schema_version: bool,
     schema_version_error: Option<String>,
     connect_connectors: Vec<KafkaConnectConnector>,
+    connect_selected_connector: Option<String>,
     connect_search: Entity<InputState>,
     connect_scroll: UniformListScrollHandle,
+    connect_detail_scroll: ScrollHandle,
     connect_cancelled: Option<Arc<AtomicBool>>,
     connect_request_id: u64,
     loading_connectors: bool,
@@ -477,6 +479,7 @@ mod render_brokers;
 mod render_cluster_dialog;
 mod render_config;
 mod render_connect;
+mod render_connect_detail;
 mod render_consumer_group_detail;
 mod render_consumer_group_helpers;
 mod render_consumer_groups;

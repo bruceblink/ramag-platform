@@ -553,6 +553,8 @@ impl KafkaAdminDriver for FakeKafkaAdminDriver {
 mod visual_acl_tests;
 #[path = "visual_config_tests.rs"]
 mod visual_config_tests;
+#[path = "visual_connect_tests.rs"]
+mod visual_connect_tests;
 #[path = "visual_consumer_group_tests.rs"]
 mod visual_consumer_group_tests;
 #[path = "visual_ksqldb_tests.rs"]
