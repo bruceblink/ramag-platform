@@ -22,12 +22,16 @@ fn docker_kafka_reads_real_broker_jmx_exporter() -> Result<(), Box<dyn std::erro
     let Some(endpoint) = docker_broker_exporter_endpoint() else {
         return Ok(());
     };
-    let mut config =
-        KafkaClusterConfig::new("ramag-docker-kafka-jmx", vec!["127.0.0.1:19092".into()]);
+    let bootstrap =
+        docker_bootstrap().ok_or("JMX exporter fixture requires RAMAG_TEST_KAFKA_BOOTSTRAP")?;
+    let mut config = KafkaClusterConfig::new("ramag-docker-kafka-jmx", vec![bootstrap]);
     config.broker_metrics.endpoint = Some(endpoint.clone());
     let driver = PrometheusBrokerMetricsDriver::new()?;
 
-    let client = reqwest::blocking::Client::builder().no_proxy().build()?;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(StdDuration::from_secs(5))
+        .no_proxy()
+        .build()?;
     let unauthenticated_response = client.get(&endpoint).send()?;
     assert_eq!(
         unauthenticated_response.status(),
@@ -53,6 +57,42 @@ fn docker_kafka_reads_real_broker_jmx_exporter() -> Result<(), Box<dyn std::erro
         .basic_auth(BROKER_METRICS_USERNAME, Some(BROKER_METRICS_PASSWORD))
         .send()?;
     assert_eq!(authenticated_response.status(), reqwest::StatusCode::OK);
+    let body = authenticated_response.text()?;
+    assert!(body.lines().any(|line| line == "jmx_scrape_error 0.0"));
+    let latency_samples = body
+        .lines()
+        .filter(|line| line.starts_with("ramag_kafka_broker_request_latency_ms{"))
+        .collect::<Vec<_>>();
+    assert!(!latency_samples.is_empty());
+    assert!(
+        latency_samples
+            .iter()
+            .all(|line| line.contains("request_metric=\"TotalTimeMs\""))
+    );
+    let partition_samples = body
+        .lines()
+        .filter(|line| {
+            line.starts_with("ramag_kafka_broker_disk_used_bytes{")
+                && line.contains("topic=\"ramag.integration.messages\"")
+        })
+        .collect::<Vec<_>>();
+    for partition in 0..3 {
+        assert!(
+            partition_samples
+                .iter()
+                .any(|line| line.contains(&format!("partition=\"{partition}\"")))
+        );
+    }
+
+    let mut fixture_disk_bytes = 0.0;
+    for line in partition_samples {
+        fixture_disk_bytes += line
+            .split_whitespace()
+            .last()
+            .ok_or("missing fixture disk metric value")?
+            .parse::<f64>()?;
+    }
+    assert!(fixture_disk_bytes > 0.0);
 
     let snapshot = smol::block_on(driver.broker_metrics_snapshot(&config))?;
     assert_eq!(
@@ -64,7 +104,13 @@ fn docker_kafka_reads_real_broker_jmx_exporter() -> Result<(), Box<dyn std::erro
     assert_eq!(broker.broker_id, 1);
     assert!(broker.cpu_usage_percent.is_some_and(|value| value >= 0.0));
     assert!(broker.memory_used_bytes.is_some_and(|value| value > 0.0));
-    assert!(broker.disk_used_bytes.is_some_and(|value| value > 0.0));
+    // The fixture topic is append-only during this test; the aggregate must
+    // include at least the bytes of all three of its partitions.
+    assert!(
+        broker
+            .disk_used_bytes
+            .is_some_and(|value| value >= fixture_disk_bytes)
+    );
     assert!(broker.request_latency_ms.is_some_and(|value| value >= 0.0));
     Ok(())
 }

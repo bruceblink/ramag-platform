@@ -2405,7 +2405,36 @@ Rustfmt、完整 workspace 严格 Clippy、双后端全目标严格 Clippy、源
 ksqldb-stable-offsets.txt、ksqldb-stable-create-stream.json、ksqldb-query-20.json、ksqldb-query-1000.json、
 ksqldb-query-1001.json、ksqldb-before-fix-retry.log、ksqldb-combined-lib.log、ksqldb-real-integration.log、
 ksqldb-transport-clippy-final.log、ksqldb-workspace-clippy.log、ksqldb-workbench.log。
-三平台 PR CI 待验收；真实 Broker exporter、完整原生窗口视觉/交互、系统辅助功能、跨 DPI 和生产安全配置兼容性仍待验收。
+[Desktop CI #48322205574](https://github.com/bruceblink/ramag-platform/actions/runs/48322205574)
+通过；PR #24 经 Rebase 合并至 `06549ef36f4e0a40348b5722e2a8fd8e2a64ad23`。
+
+2026-12-10，基于 `06549ef3` 完成隔离 Broker Metrics Exporter 真实 JVM 专项及延迟量纲修复。
+在现有 Sprite 内使用 Kafka 4.0.0（127.0.0.1:39092，controller 49093，JMX 19999）
+及 JMX Exporter 1.6.0（127.0.0.1:19101），均仅对回环开放；隔离 Broker 使用单副本，
+offsets/transaction-state 各一分区、session timeout 120000ms；测试数据与生产隔离。
+使用仓库固定的 standalone jar SHA-256，直接在 Kafka 镜像 JVM 中运行同版 jar；
+仅将 fixture 配置的 hostPort 改为回环 JMX 地址。未使用静态 Prometheus 文件替代真实采集。
+向三分区 ramag.integration.messages 写入 5000 条消息并核对总 offset。
+真实 HTTP 无认证返回 401，正确认证返回 200，jmx_scrape_error 为 0。
+旧 exporter 规则将 RequestBytes 等非总耗时均值错误标为 request_latency_ms：
+原始样本中最大值为 Produce 的 RequestBytes 46215.454545454544 字节，真正 TotalTimeMs 最大均值为 983ms，
+共 87 条 RequestBytes 序列。两项新增解析回归修复前失败、修复后通过。
+修正 fixture 仅导出 TotalTimeMs；解析器过滤旧 exporter 显式标注的非 TotalTimeMs 延迟样本，
+保留无 request_metric 标签的标准毫秒指标兼容性。修复后真实采样共 87 条 TotalTimeMs 延迟序列，
+非 TotalTimeMs 为零；磁盘样本四条、聚合 548332 字节为该次采样值，不作为固定性能门限。
+扩展真实集成测试验证 401/PermissionDenied、认证后 Ready、四类指标、三分区磁盘聚合下界、
+jmx_scrape_error=0、延迟量纲；显式配置 exporter 却缺 Broker 参数不再静默使用错误端口。
+复跑：仅对隔离夹具设置 `RAMAG_TEST_KAFKA_BROKER_METRICS=http://127.0.0.1:19101/metrics`、
+`RAMAG_TEST_KAFKA_BOOTSTRAP=127.0.0.1:39092`，执行
+`cargo test --locked -p ramag-infra-kafka --no-default-features --features cmake-build --test docker_kafka -- docker_broker_metrics::docker_kafka_reads_real_broker_jmx_exporter --exact --test-threads=1`。
+双后端基础设施 55 项、真实 JMX 集成 1 项、Kafka 工作台 55 项、共享 UI 212 项，共 323 项实际测试通过；
+Rustfmt、完整 workspace 严格 Clippy、双后端全目标严格 Clippy、源码尺寸、日志规范及 diff 检查通过。
+证据位于 Sprite 的 `/home/sprite/workspace/ramag-docker-test`：jmx-offsets.txt、jmx-before-fix.prom、
+jmx-after-fix.prom、jmx-before-fix-tests.log、jmx-combined-lib.log、jmx-real-integration.log、
+jmx-transport-clippy.log、jmx-workspace-clippy.log、jmx-workbench.log。
+为缓解 Sprite 文件系统等待和资源竞争，仅停止此前已完成验收的隔离测试服务，
+保留原有容器、数据与日志。本轮不宣称生产安全配置、所有异常采集场景或原生视觉已验收。
+三平台 PR CI 待验收；完整原生窗口视觉/交互、系统辅助功能、跨 DPI、生产安全配置兼容性及异常采集补验仍待完成。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。
