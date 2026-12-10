@@ -43,6 +43,7 @@ fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
             view.loading_clusters = false;
             view.loading_runtime = false;
             view.message_mode = KafkaMessageMode::Browse;
+            view.selected_topic = Some("events".into());
             view.message_page = None;
             view.notice = None;
             view.topic_input
@@ -112,6 +113,29 @@ fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
             assert_eq!(view.produce_value_input.read(cx).value(), "draft");
         });
         assert!(!cancelled.load(Ordering::Acquire));
+
+        // Returning to the Topic list and attempting another resource must
+        // neither cancel the live task nor replace its bound Topic.
+        click(cx, "kafka-back-to-topics");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topics").is_some());
+        assert!(cx.debug_bounds("kafka-section-Messages").is_none());
+        assert!(cx.debug_bounds("kafka-return-message-task").is_some());
+        cx.update(|window, app| {
+            view.update(app, |view, cx| {
+                assert!(!view.select_topic("other".into(), window, cx));
+                assert_eq!(view.selected_topic.as_deref(), Some("events"));
+                assert!(view.message_tail_running);
+            });
+        });
+        assert!(!cancelled.load(Ordering::Acquire));
+        click(cx, "kafka-return-message-task");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-topic-message-context").is_some());
+        assert!(cx.debug_bounds("kafka-message-producer").is_some());
+        assert!(cx.debug_bounds("kafka-mode-stop-tail").is_some());
+        assert!(!cancelled.load(Ordering::Acquire));
+
         click(cx, "kafka-mode-stop-tail");
         cx.run_until_parked();
         assert!(cancelled.load(Ordering::Acquire));

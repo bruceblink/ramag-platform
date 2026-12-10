@@ -296,13 +296,35 @@ impl KafkaView {
         })
         .detach();
     }
+    pub(super) fn message_task_active(&self) -> bool {
+        self.loading_messages || self.message_tail_running || self.producing
+    }
+
+    /// Changing a resource must not implicitly cancel a running message task
+    /// or detach an outstanding remote configuration write.
+    fn topic_context_change_blocked(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.message_task_active() || self.remote_write_active() {
+            self.notice = Some((
+                "请先完成消息或远程写入任务，再切换 Topic 或 Partition。".into(),
+                true,
+            ));
+            cx.notify();
+            true
+        } else {
+            false
+        }
+    }
+
     // 选择 Topic 只更新当前筛选和详情状态；切换到消息页由详情区的明确按钮负责。
     pub(super) fn select_topic(
         &mut self,
         topic: String,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
+        if self.topic_context_change_blocked(cx) {
+            return false;
+        }
         self.invalidate_message_request();
         self.reset_message_paging();
         self.topic_partition_scroll
@@ -332,6 +354,22 @@ impl KafkaView {
         self.selected_message = None;
         self.notice = None;
         cx.notify();
+        true
+    }
+
+    /// Return to the selected Topic's message surface without resetting its tasks.
+    pub(super) fn open_topic_messages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(topic) = self.selected_topic.clone() else {
+            return;
+        };
+        if !self.message_task_active()
+            && (value(&self.topic_input, cx) != topic
+                || value(&self.produce_topic_input, cx) != topic)
+            && !self.select_topic(topic, window, cx)
+        {
+            return;
+        }
+        self.navigate_to_section(KafkaSection::Messages, window, cx);
     }
 
     /// 将 Topic 详情中的 Partition 定位带入消息页；只更新查询上下文，不自动读取 Broker。
@@ -347,7 +385,9 @@ impl KafkaView {
             cx.notify();
             return;
         }
-        self.select_topic(topic, window, cx);
+        if !self.select_topic(topic, window, cx) {
+            return;
+        }
         set_value(&self.partition_input, partition.to_string(), window, cx);
         self.message_mode = KafkaMessageMode::Browse;
         self.navigate_to_section(KafkaSection::Messages, window, cx);

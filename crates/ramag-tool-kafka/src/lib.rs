@@ -193,9 +193,8 @@ impl KafkaSection {
     // Resource workflows form the primary navigation. Keep the legacy
     // panels available for their existing regression coverage during the
     // staged product contraction, but do not offer navigation to them.
-    const PRIMARY: [Self; 5] = [
+    const PRIMARY: [Self; 4] = [
         Self::Topics,
-        Self::Messages,
         Self::ConsumerGroups,
         Self::SchemaRegistry,
         Self::Connect,
@@ -205,7 +204,7 @@ impl KafkaSection {
 
     fn tabs(self) -> Vec<Self> {
         let mut tabs = Self::PRIMARY.to_vec();
-        if !tabs.contains(&self) && !Self::LEGACY.contains(&self) {
+        if !tabs.contains(&self) && !Self::LEGACY.contains(&self) && self != Self::Messages {
             tabs.insert(0, self);
         }
         tabs

@@ -151,6 +151,7 @@ fn kafka_welcome_action_stays_reachable_in_a_short_compact_window(cx: &mut TestA
         KafkaSection::Topics
     );
     assert!(visual_cx.debug_bounds("kafka-section-Acls").is_none());
+    assert!(visual_cx.debug_bounds("kafka-section-Messages").is_none());
     assert!(visual_cx.debug_bounds("kafka-section-KsqlDb").is_none());
     assert!(visual_cx.debug_bounds("kafka-section-Overview").is_none());
     assert!(visual_cx.debug_bounds("kafka-section-Config").is_none());
@@ -162,7 +163,6 @@ fn kafka_welcome_action_stays_reachable_in_a_short_compact_window(cx: &mut TestA
     );
     for (section, selector) in [
         (KafkaSection::Topics, "kafka-section-Topics"),
-        (KafkaSection::Messages, "kafka-section-Messages"),
         (KafkaSection::ConsumerGroups, "kafka-section-ConsumerGroups"),
         (KafkaSection::SchemaRegistry, "kafka-section-SchemaRegistry"),
         (KafkaSection::Connect, "kafka-section-Connect"),

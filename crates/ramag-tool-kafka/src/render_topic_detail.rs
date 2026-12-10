@@ -231,8 +231,7 @@ impl KafkaView {
                     .label("浏览消息")
                     .when(compact, |button| button.w_full())
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.message_mode = KafkaMessageMode::Browse;
-                        this.navigate_to_section(KafkaSection::Messages, window, cx);
+                        this.open_topic_messages(window, cx);
                     })),
             )
     }

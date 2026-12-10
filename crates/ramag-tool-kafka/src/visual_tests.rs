@@ -416,8 +416,8 @@ fn kafka_workspace_renders_real_data_and_cancel_control(cx: &mut TestAppContext)
     );
     click(visual_cx, "kafka-open-topic-messages");
     visual_cx.run_until_parked();
-    click(visual_cx, "kafka-section-Messages");
-    visual_cx.run_until_parked();
+    assert!(visual_cx.debug_bounds("kafka-section-Messages").is_none());
+    assert!(visual_cx.debug_bounds("kafka-back-to-topics").is_some());
     assert!(visual_cx.debug_bounds("kafka-messages").is_some());
     assert!(visual_cx.debug_bounds("kafka-read-messages").is_some());
     visual_cx.simulate_resize(size(px(1600.0), px(900.0)));

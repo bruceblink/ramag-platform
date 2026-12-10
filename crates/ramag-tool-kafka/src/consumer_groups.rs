@@ -145,7 +145,9 @@ impl KafkaView {
             cx.notify();
             return;
         }
-        self.select_topic(topic, window, cx);
+        if !self.select_topic(topic, window, cx) {
+            return;
+        }
         set_value(&self.partition_input, partition.to_string(), window, cx);
         set_value(
             &self.start_offset_input,
