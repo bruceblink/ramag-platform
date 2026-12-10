@@ -12,7 +12,13 @@ pub(super) fn exercise_acl_workspace(
     visual_cx: &mut VisualTestContext,
     kafka_entity: &gpui_kit::Entity<KafkaView>,
 ) {
-    click(visual_cx, "kafka-section-Acls");
+    // The retired ACL panel has no product navigation entry. Continue to
+    // exercise its existing operation safety while the adapter is retained.
+    visual_cx.update(|window, app| {
+        kafka_entity.update(app, |view, cx| {
+            view.navigate_to_section(KafkaSection::Acls, window, cx);
+        });
+    });
     visual_cx.run_until_parked();
     assert!(visual_cx.debug_bounds("kafka-acls").is_some());
     assert!(visual_cx.debug_bounds("kafka-acl-filter").is_some());

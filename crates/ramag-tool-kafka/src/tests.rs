@@ -99,23 +99,33 @@ fn bootstrap_input_accepts_common_separators_without_fake_values() {
 }
 
 #[test]
-fn sections_keep_the_read_only_workflow_order() {
-    assert_eq!(KafkaSection::ALL[0], KafkaSection::Overview);
-    assert_eq!(KafkaSection::ALL[1], KafkaSection::Topics);
-    assert_eq!(KafkaSection::ALL[2], KafkaSection::Messages);
-    assert_eq!(KafkaSection::ALL[3], KafkaSection::ConsumerGroups);
-    assert_eq!(KafkaSection::ALL[4], KafkaSection::SchemaRegistry);
-    assert_eq!(KafkaSection::ALL[5], KafkaSection::Connect);
-    assert_eq!(KafkaSection::ALL[6], KafkaSection::KsqlDb);
-    assert_eq!(KafkaSection::ALL[7], KafkaSection::Acls);
-    assert_eq!(KafkaSection::ALL[8], KafkaSection::Config);
+fn sections_prioritize_daily_kafka_resource_workflows() {
+    let primary = [
+        KafkaSection::Topics,
+        KafkaSection::Messages,
+        KafkaSection::ConsumerGroups,
+        KafkaSection::SchemaRegistry,
+        KafkaSection::Connect,
+    ];
+    assert_eq!(KafkaSection::PRIMARY, primary);
+    for (index, section) in primary.into_iter().enumerate() {
+        assert_eq!(section.tabs(), primary);
+        assert_eq!(section.index(), index);
+    }
 }
 
 #[test]
-fn ksqldb_section_is_part_of_the_read_only_workflow() {
-    assert_eq!(KafkaSection::ALL.len(), 9);
-    assert_eq!(KafkaSection::ALL[6], KafkaSection::KsqlDb);
-    assert_eq!(KafkaSection::KsqlDb.label(), "ksqlDB");
+fn auxiliary_pages_are_contextual_and_retired_pages_have_no_navigation() {
+    for section in [KafkaSection::Overview, KafkaSection::Config] {
+        let tabs = section.tabs();
+        assert_eq!(tabs[0], section);
+        assert_eq!(tabs[1..], KafkaSection::PRIMARY);
+        assert_eq!(section.index(), 0);
+    }
+    for section in [KafkaSection::Acls, KafkaSection::KsqlDb] {
+        assert_eq!(section.tabs(), KafkaSection::PRIMARY);
+        assert!(!section.tabs().contains(&section));
+    }
 }
 
 #[test]

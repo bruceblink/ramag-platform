@@ -107,6 +107,12 @@ fn kafka_overview_keeps_sections_aligned_without_vertical_gap(cx: &mut TestAppCo
             assert!(visual_cx.debug_bounds("kafka-hide-sidebar").is_some());
             assert!(visual_cx.update(|window, cx| window.has_active_dialog(cx)));
         }
+        assert!(visual_cx.debug_bounds("kafka-overview-open-Acls").is_none());
+        assert!(
+            visual_cx
+                .debug_bounds("kafka-overview-open-KsqlDb")
+                .is_none()
+        );
         let bounds = [
             visual_cx.debug_bounds("kafka-root"),
             visual_cx.debug_bounds("kafka-sidebar"),
@@ -121,8 +127,6 @@ fn kafka_overview_keeps_sections_aligned_without_vertical_gap(cx: &mut TestAppCo
             visual_cx.debug_bounds("kafka-overview-key-data-consumer-groups"),
             visual_cx.debug_bounds("kafka-overview-key-data-schema"),
             visual_cx.debug_bounds("kafka-overview-key-data-connect"),
-            visual_cx.debug_bounds("kafka-overview-key-data-acls"),
-            visual_cx.debug_bounds("kafka-overview-key-data-ksqldb"),
             visual_cx.debug_bounds("kafka-overview-sections"),
             visual_cx.debug_bounds("kafka-overview-primary"),
             visual_cx.debug_bounds("kafka-overview-broker"),
@@ -158,8 +162,6 @@ fn kafka_overview_keeps_sections_aligned_without_vertical_gap(cx: &mut TestAppCo
             Some(key_data_groups),
             Some(key_data_schema),
             Some(key_data_connect),
-            Some(key_data_acls),
-            Some(key_data_ksqldb),
             Some(sections),
             Some(primary),
             Some(broker),
@@ -216,8 +218,6 @@ fn kafka_overview_keeps_sections_aligned_without_vertical_gap(cx: &mut TestAppCo
             key_data_groups,
             key_data_schema,
             key_data_connect,
-            key_data_acls,
-            key_data_ksqldb,
         ] {
             assert!(
                 card.right() <= key_data_grid.right(),
@@ -328,7 +328,7 @@ fn overview_shortcuts_use_shared_navigation_with_partial_metadata(cx: &mut TestA
             view.read_with(cx, |view, _| view.section),
             KafkaSection::Topics
         );
-        click(cx, "kafka-section-Overview");
+        click(cx, "kafka-open-cluster-info");
         cx.run_until_parked();
         click(cx, "kafka-overview-open-ConsumerGroups");
         cx.run_until_parked();
