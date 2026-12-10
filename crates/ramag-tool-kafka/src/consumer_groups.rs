@@ -38,6 +38,7 @@ impl KafkaView {
         let service = self.service.clone();
         self.consumer_group_cancelled = Some(cancelled.clone());
         self.loading_consumer_groups = true;
+        self.consumer_group_reset_expanded = false;
         self.consumer_groups_loaded = false;
         self.consumer_group_error = None;
         self.notice = Some(("正在读取 Kafka 消费者组…".into(), false));
@@ -97,6 +98,7 @@ impl KafkaView {
     pub(super) fn invalidate_consumer_group_request(&mut self) {
         self.consumer_group_request_id = self.consumer_group_request_id.wrapping_add(1);
         self.loading_consumer_groups = false;
+        self.consumer_group_reset_expanded = false;
         if let Some(cancelled) = self.consumer_group_cancelled.take() {
             cancelled.store(true, Ordering::Release);
         }
@@ -123,6 +125,7 @@ impl KafkaView {
             .any(|group| group.group_id == group_id)
         {
             if self.selected_consumer_group.as_ref() != Some(&group_id) {
+                self.consumer_group_reset_expanded = false;
                 self.consumer_group_detail_scroll
                     .set_offset(gpui_kit::point(px(0.0), px(0.0)));
             }

@@ -87,6 +87,21 @@ fn kafka_consumer_groups_fit_three_window_widths_with_long_fields(cx: &mut TestA
         cx.notify();
     });
     visual_cx.run_until_parked();
+    assert!(!kafka_entity.read_with(visual_cx, |view, _| view.consumer_group_reset_expanded));
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-reset-earliest")
+            .is_none()
+    );
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-reset-latest")
+            .is_none()
+    );
+    kafka_entity.update(visual_cx, |view, cx| {
+        view.consumer_group_reset_expanded = true;
+        cx.notify();
+    });
 
     for (width, height) in [
         (360.0, 900.0),
@@ -107,6 +122,8 @@ fn kafka_consumer_groups_fit_three_window_widths_with_long_fields(cx: &mut TestA
             "kafka-consumer-group-members",
             "kafka-consumer-group-offset-rows",
             "kafka-consumer-group-lag-summary",
+            "kafka-consumer-group-observed-topics",
+            "kafka-consumer-group-reset-toggle",
             "kafka-consumer-group-detail-scroll",
             "kafka-consumer-group-detail-v-scrollbar",
             "kafka-consumer-group-reset-earliest",
@@ -181,6 +198,20 @@ fn kafka_consumer_groups_fit_three_window_widths_with_long_fields(cx: &mut TestA
     });
     visual_cx.run_until_parked();
 
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-reset-earliest")
+            .is_none()
+    );
+    click(visual_cx, "kafka-consumer-group-reset-toggle");
+    visual_cx.run_until_parked();
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-reset-earliest")
+            .is_some()
+    );
+    assert!(visual_cx.debug_bounds("ramag-confirm-ok").is_none());
+
     click(visual_cx, "kafka-consumer-group-reset-earliest");
     visual_cx.run_until_parked();
     assert!(
@@ -196,6 +227,33 @@ fn kafka_consumer_groups_fit_three_window_widths_with_long_fields(cx: &mut TestA
         "重置到末尾前必须显示确认对话框"
     );
     click_confirm_button_and_wait_for_exit(visual_cx, "ramag-confirm-cancel");
+
+    kafka_entity.update(visual_cx, |view, cx| {
+        let mut other = view.consumer_groups[0].clone();
+        other.group_id = "other-group".into();
+        view.consumer_groups.push(other);
+        view.select_consumer_group("other-group".into(), cx);
+    });
+    visual_cx.run_until_parked();
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-reset-earliest")
+            .is_none()
+    );
+    kafka_entity.update(visual_cx, |view, cx| {
+        view.toggle_admin_mode(cx);
+    });
+    visual_cx.run_until_parked();
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-reset-toggle")
+            .is_none()
+    );
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-offset-rows")
+            .is_some()
+    );
 }
 
 #[gpui_kit::test]

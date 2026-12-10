@@ -43,6 +43,7 @@ impl KafkaView {
         };
         if !self.read_only.allows_admin() {
             self.topic_create_expanded = false;
+            self.consumer_group_reset_expanded = false;
         }
         self.notice = Some((
             if self.read_only.allows_admin() {

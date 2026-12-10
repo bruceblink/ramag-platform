@@ -391,6 +391,7 @@ impl KafkaView {
             consumer_groups: Vec::new(),
             consumer_groups_loaded: false,
             selected_consumer_group: None,
+            consumer_group_reset_expanded: false,
             consumer_group_error: None,
             schema_subjects: Vec::new(),
             schema_subject_search,
