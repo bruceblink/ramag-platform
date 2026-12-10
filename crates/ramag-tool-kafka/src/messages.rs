@@ -176,17 +176,23 @@ impl KafkaView {
         if !self.loading_messages {
             return;
         }
-        self.invalidate_message_request();
+        self.invalidate_history_request();
         self.notice = Some(("消息读取已取消；迟到结果不会写入当前页面".into(), false));
         cx.notify();
     }
 
-    pub(super) fn invalidate_message_request(&mut self) {
+    /// Invalidate only the bounded history read, not the independent live consumer.
+    fn invalidate_history_request(&mut self) {
         self.message_request_id = self.message_request_id.wrapping_add(1);
         self.loading_messages = false;
         if let Some(cancelled) = self.message_read_cancelled.take() {
             cancelled.store(true, Ordering::Release);
         }
+    }
+
+    /// Invalidate both readers when their shared resource context changes.
+    pub(super) fn invalidate_message_request(&mut self) {
+        self.invalidate_history_request();
         self.invalidate_message_tail();
     }
 
