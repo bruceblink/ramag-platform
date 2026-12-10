@@ -114,3 +114,46 @@ fn docker_kafka_reads_real_broker_jmx_exporter() -> Result<(), Box<dyn std::erro
     assert!(broker.request_latency_ms.is_some_and(|value| value >= 0.0));
     Ok(())
 }
+
+/// Run only against the dedicated JMX fixture with its Kafka Broker stopped.
+/// The exporter must remain available and report a failed JMX scrape.
+#[test]
+#[ignore = "requires the isolated JMX exporter with its Broker stopped"]
+fn docker_kafka_reports_failed_jmx_scrape() -> Result<(), Box<dyn std::error::Error>> {
+    install_tls_crypto_provider();
+    let endpoint = env::var("RAMAG_TEST_KAFKA_BROKER_METRICS")?;
+    let url = reqwest::Url::parse(&endpoint)?;
+    assert_eq!(url.scheme(), "http");
+    assert_eq!(url.host_str(), Some("127.0.0.1"));
+    let bootstrap = env::var("RAMAG_TEST_KAFKA_BOOTSTRAP")?;
+    let mut config = KafkaClusterConfig::new("isolated failed JMX scrape", vec![bootstrap]);
+    config.broker_metrics.endpoint = Some(endpoint.clone());
+    config.broker_metrics.username = Some(BROKER_METRICS_USERNAME.into());
+    config.broker_metrics.password = Some(BROKER_METRICS_PASSWORD.into());
+
+    let response = reqwest::blocking::Client::builder()
+        .timeout(StdDuration::from_secs(5))
+        .no_proxy()
+        .build()?
+        .get(&endpoint)
+        .basic_auth(BROKER_METRICS_USERNAME, Some(BROKER_METRICS_PASSWORD))
+        .send()?;
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    assert!(
+        response
+            .text()?
+            .lines()
+            .any(|line| line == "jmx_scrape_error 1.0")
+    );
+
+    let driver = PrometheusBrokerMetricsDriver::new()?;
+    let snapshot = smol::block_on(driver.broker_metrics_snapshot(&config))?;
+    assert_eq!(
+        snapshot.state,
+        ramag_domain::entities::KafkaMetricsSnapshotState::CollectionFailed
+    );
+    assert!(snapshot.brokers.is_empty());
+    assert!(snapshot.error.is_some());
+    snapshot.validate()?;
+    Ok(())
+}

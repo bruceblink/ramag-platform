@@ -10,7 +10,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use ramag_domain::{
     entities::{
         KafkaBrokerMetricsSnapshot, KafkaBrokerRuntimeMetrics, KafkaClusterConfig,
-        KafkaMetricsSnapshotState, KafkaMetricsSource,
+        KafkaMetricsSnapshotState, KafkaMetricsSource, MAX_KAFKA_BROKERS,
     },
     error::{DomainError, Result},
     traits::KafkaBrokerMetricsDriver,
@@ -23,6 +23,7 @@ const CPU_METRIC: &str = "ramag_kafka_broker_cpu_usage_percent";
 const MEMORY_METRIC: &str = "ramag_kafka_broker_memory_used_bytes";
 const DISK_METRIC: &str = "ramag_kafka_broker_disk_used_bytes";
 const LATENCY_METRIC: &str = "ramag_kafka_broker_request_latency_ms";
+const JMX_SCRAPE_ERROR_METRIC: &str = "jmx_scrape_error";
 
 /// 读取 Prometheus/OpenMetrics exposition 文本中的 Ramag Broker 指标。
 #[derive(Clone)]
@@ -213,6 +214,17 @@ fn parse_exposition(body: &str) -> std::result::Result<ParsedExposition, String>
         let Some(metric) = sample_metric_name(line) else {
             continue;
         };
+        // The standalone JMX exporter can return HTTP 200 even when its
+        // upstream JVM is unreachable. Treat a failed scrape as a failure of
+        // the entire snapshot, including any earlier samples in this response.
+        if metric == JMX_SCRAPE_ERROR_METRIC {
+            if let Some((_, _, value, _)) = parse_sample_line(line)?
+                && value != 0.0
+            {
+                return Err("JMX Exporter 采集失败".into());
+            }
+            continue;
+        }
         let Some(field) = metric_field(metric) else {
             continue;
         };
@@ -235,6 +247,14 @@ fn parse_exposition(body: &str) -> std::result::Result<ParsedExposition, String>
             .map_err(|_| format!("指标 {metric} 的 broker_id 无效"))?;
         if broker_id < 0 {
             return Err(format!("指标 {metric} 的 broker_id 不能为负数"));
+        }
+        if matches!(field, MetricField::Cpu) && value > 100.0 {
+            return Err(format!("指标 {metric} 数值无效"));
+        }
+        if values.len() >= MAX_KAFKA_BROKERS && !values.contains_key(&broker_id) {
+            return Err(format!(
+                "Broker 运行指标数量超过 {MAX_KAFKA_BROKERS} 个上限"
+            ));
         }
         let broker = values.entry(broker_id).or_default();
         match field {
@@ -530,3 +550,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "broker_metrics_abnormal_tests.rs"]
+mod abnormal_tests;
