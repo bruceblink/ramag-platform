@@ -12,6 +12,37 @@ impl KafkaView {
     ) -> impl IntoElement {
         let border = cx.theme().border;
         let secondary = cx.theme().secondary;
+        let context = h_flex()
+            .id("kafka-topic-message-context")
+            .debug_selector(|| "kafka-topic-message-context".into())
+            .w_full()
+            .min_w_0()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .child(
+                ramag_ui::clickable_button("kafka-back-to-topics")
+                    .debug_selector(|| "kafka-back-to-topics".into())
+                    .ghost()
+                    .small()
+                    .label("返回 Topics")
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.navigate_to_section(KafkaSection::Topics, window, cx);
+                    })),
+            )
+            .when_some(self.selected_topic.clone(), |row, topic| {
+                row.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_sm()
+                        .whitespace_normal()
+                        .child(topic),
+                )
+            });
         let modes = h_flex()
             .id("kafka-message-mode-bar")
             .debug_selector(|| "kafka-message-mode-bar".into())
@@ -99,6 +130,7 @@ impl KafkaView {
             .flex_1()
             .min_w_0()
             .min_h_0()
+            .child(context)
             .child(modes)
             .child(body)
     }
@@ -130,7 +162,9 @@ impl KafkaView {
                     .child(
                         field(
                             "Topic",
-                            Input::new(&self.topic_input).small(),
+                            Input::new(&self.topic_input)
+                                .small()
+                                .disabled(self.selected_topic.is_some()),
                             if compact { 0.0 } else { 280.0 },
                         )
                         .debug_selector(|| "kafka-live-topic-field".into()),

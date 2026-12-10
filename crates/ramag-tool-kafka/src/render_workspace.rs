@@ -219,6 +219,21 @@ impl KafkaView {
                         })),
                 )
             })
+            .when(
+                self.section != KafkaSection::Messages && self.message_task_active(),
+                |row| {
+                    row.child(
+                        ramag_ui::clickable_button("kafka-return-message-task")
+                            .debug_selector(|| "kafka-return-message-task".into())
+                            .outline()
+                            .small()
+                            .label("消息任务")
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.navigate_to_section(KafkaSection::Messages, window, cx);
+                            })),
+                    )
+                },
+            )
             .when(self.section == KafkaSection::Config, |row| {
                 row.child(actions)
             });

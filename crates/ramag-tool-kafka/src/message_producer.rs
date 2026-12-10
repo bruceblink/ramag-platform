@@ -194,7 +194,7 @@ impl KafkaView {
                 "目标 Topic",
                 Input::new(&self.produce_topic_input)
                     .small()
-                    .disabled(input_disabled),
+                    .disabled(input_disabled || self.selected_topic.is_some()),
                 if compact { 0.0 } else { 280.0 },
             ))
             .child(field(

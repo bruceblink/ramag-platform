@@ -183,7 +183,7 @@ impl KafkaView {
             .gap(px(8.0))
             .child(field(
                 "Topic",
-                Input::new(&self.topic_input).small(),
+                Input::new(&self.topic_input).small().disabled(self.selected_topic.is_some()),
                 if compact { 0.0 } else { 190.0 },
             ))
             .child(field(

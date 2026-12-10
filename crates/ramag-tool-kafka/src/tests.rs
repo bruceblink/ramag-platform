@@ -102,7 +102,6 @@ fn bootstrap_input_accepts_common_separators_without_fake_values() {
 fn sections_prioritize_daily_kafka_resource_workflows() {
     let primary = [
         KafkaSection::Topics,
-        KafkaSection::Messages,
         KafkaSection::ConsumerGroups,
         KafkaSection::SchemaRegistry,
         KafkaSection::Connect,
@@ -122,10 +121,15 @@ fn auxiliary_pages_are_contextual_and_retired_pages_have_no_navigation() {
         assert_eq!(tabs[1..], KafkaSection::PRIMARY);
         assert_eq!(section.index(), 0);
     }
-    for section in [KafkaSection::Acls, KafkaSection::KsqlDb] {
+    for section in [
+        KafkaSection::Acls,
+        KafkaSection::KsqlDb,
+        KafkaSection::Messages,
+    ] {
         assert_eq!(section.tabs(), KafkaSection::PRIMARY);
         assert!(!section.tabs().contains(&section));
     }
+    assert_eq!(KafkaSection::Messages.index(), KafkaSection::Topics.index());
 }
 
 #[test]
