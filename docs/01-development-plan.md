@@ -2434,7 +2434,37 @@ jmx-after-fix.prom、jmx-before-fix-tests.log、jmx-combined-lib.log、jmx-real-
 jmx-transport-clippy.log、jmx-workspace-clippy.log、jmx-workbench.log。
 为缓解 Sprite 文件系统等待和资源竞争，仅停止此前已完成验收的隔离测试服务，
 保留原有容器、数据与日志。本轮不宣称生产安全配置、所有异常采集场景或原生视觉已验收。
-三平台 PR CI 待验收；完整原生窗口视觉/交互、系统辅助功能、跨 DPI、生产安全配置兼容性及异常采集补验仍待完成。
+[Desktop CI #48436262122](https://github.com/bruceblink/ramag-platform/actions/runs/48436262122)
+通过；PR #25 经 Rebase 合并至 `8b6a4fc8bca18438bd76a51ad1df2a40d0c79cea`。
+复核原始采样：725 条延迟名称序列中有 638 条非 TotalTimeMs，其中 87 条为 RequestBytes；
+修复后仅保留 87 条有效 TotalTimeMs 序列。
+
+2026-12-10，基于 `8b6a4fc8` 完成隔离 JMX 异常采集与恢复专项。
+停止本轮独立 Broker ramag-sprite-jmx-broker，保留数据、容器与运行中的 Exporter。
+真实 HTTP 返回 200；首次响应无受支持指标且 jmx_scrape_error 为 0，重复采集后为 1。
+旧解析器忽略明确的失败标志，将真实故障映射为 NoData；修复后非零失败标志使整次快照
+成为 CollectionFailed，丢弃同次响应中已有的指标，不把缺失值替换为 0。
+首次未报告失败且无数据的响应仍是 NoData；不推断尚未报告的上游失败。
+同时在 Infra 解析边界拒绝 CPU 超出 0..100 及超过领域 MAX_KAFKA_BROKERS 数量上限的响应，
+避免将无效快照作为 Partial/Ready 传入应用层。保留 5s HTTP 超时、4 MiB 响应上限及只读约束。
+新增 8 项回环 HTTP/解析回归覆盖明确采集失败、异常 CPU、Broker 数量、空/部分数据、
+HTTP 503、超大 Content-Length、非法 UTF-8、请求超时和取消前后边界；
+3 项在修复前失败，修复后通过。取消仍依赖阻塞请求返回或现有超时，不宣称即时中断。
+新增显式 ignored 的真实 Broker 停止集成测试，修复前失败、修复后通过；未配置时不能冒充执行通过。
+恢复同一个 Broker 后确认真实 HTTP 200、jmx_scrape_error=0、四类指标及原测试 Topic，
+重新执行正常 JMX 集成测试通过。没有删除或重建数据。
+复跑：仅对隔离服务设置 `RAMAG_TEST_KAFKA_BROKER_METRICS=http://127.0.0.1:19101/metrics` 和
+`RAMAG_TEST_KAFKA_BOOTSTRAP=127.0.0.1:39092`，停止指定测试 Broker 并确认 jmx_scrape_error=1，
+执行 `cargo test --locked -p ramag-infra-kafka --no-default-features --features cmake-build --test docker_kafka -- docker_broker_metrics::docker_kafka_reports_failed_jmx_scrape --exact --ignored --test-threads=1`；
+完成后重启同一 Broker，等待采集恢复，再执行正常集成测试。
+双后端基础设施 63 项、真实故障及恢复集成各 1 项、Kafka 工作台 55 项、共享 UI 212 项，共 332 项实际测试通过。
+Rustfmt、完整 workspace 严格 Clippy、双后端全目标严格 Clippy、源码尺寸、日志规范及 diff 检查通过。
+证据在 Sprite 的 `/home/sprite/workspace/ramag-docker-test`：jmx-abnormal-before-stop.prom、
+jmx-abnormal-broker-stopped.prom、jmx-abnormal-broker-stopped-repeat.prom、jmx-abnormal-recovered.prom、
+jmx-abnormal-before-unit.log、jmx-abnormal-before-real.log、jmx-abnormal-combined-lib.log、
+jmx-abnormal-after-real.log、jmx-abnormal-recovery.log、jmx-abnormal-transport-clippy.log、
+jmx-abnormal-workspace-clippy.log、jmx-abnormal-workbench.log 与对应退出码。
+三平台 PR CI 待验收；完整原生窗口视觉/交互、系统辅助功能、跨 DPI、生产安全配置兼容性仍待验收。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。
