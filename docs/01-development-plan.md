@@ -2186,7 +2186,48 @@ PR #7 经 Rebase 合并至 `da7f961d`。PR 跳过安装包构建上传及 Window
 三平台 PR 质量门禁通过，Linux/macOS 日志确认空态、部分搜索、长错误滚动、保留集合及搜索缓存回归通过。
 PR #8 经 Rebase 合并至 `657e3867`。注入状态测试不代表实际服务或原生专项截图验收。
 
-#### Kafka 工作台 UI 重新设计（2026-12-08）
+#### Kafka 模块产品收敛与重构（2026-12-10，现行）
+
+用户明确将 Kafka 模块定位为 AKHQ 风格的原生桌面 Kafka 管理客户端，而非全生态运维控制台。
+范围仅限 Kafka 模块；Ramag 的共享应用外壳、其他工具、存储体系、项目架构与质量门禁保持不变。
+参考 [AKHQ 官方功能](https://akhq.io/) 和 [AKHQ 源码仓库](https://github.com/tchiotludo/akhq)，
+以日常资源操作为产品边界，不照搬服务端部署、权限平台和全部生态功能。
+
+现行功能范围：
+- 核心：本地集群连接配置、Topic 搜索与列表、分区、消息浏览/检索/发送、消费者组与 Lag。
+- Topic 创建、分区扩容、删除和具体资源配置使用现有只读保护、明确授权及确认，不引入默认远程写入。
+- Schema Registry 和 Kafka Connect 为可选辅助能力；最终仅在已配置时占用资源导航。
+- 集群信息只承担连接诊断与 Broker 摘要。独立的周期指标监控不再是产品核心。
+- ACL 编辑、ksqlDB 查询、全局远程配置管理退出现行产品路线；不继续其原生窗口专项。
+  暂时保留已验收的协议适配、旧配置字段和历史回归，避免破坏存量连接；待替代工作流验收后审计并清理无引用代码。
+  不删除用户数据，不以隐藏界面代替后续实现收敛，不宣称已完成生产安全或完整视觉验收。
+
+新执行队列（替代 Kafka 的 KUI-9 剩余专项，不影响其他模块）：
+- KRC-1：默认进入 Topics；五个资源导航入口，集群信息与连接设置移至辅助入口；
+  移除 ACL/ksqlDB 导航与概览快捷入口、ksqlDB 配置编辑入口；保留旧配置值；
+  指标周期刷新仅在集群信息页面运行，离开时取消。消息入口暂时保留，以免中断运行中的读取/消费/发送流程。
+- KRC-2：重构 Topic 列表和详情，消息浏览/检索/发送、分区和资源配置归入 Topic 上下文；
+  优先列表与结果空间，精简默认筛选，确保长文本、窄窗口和进行中的任务可达。
+- KRC-3：消费者组聚焦成员、订阅 Topic、位点与 Lag，保留必要的显式确认操作。
+- KRC-4：简化连接表单，将 Schema Registry / Kafka Connect 作为按配置启用的可选资源，保留只读状态与刷新。
+- KRC-5：审计并移除不再需要的 Kafka 专属 UI、后台刷新和无引用实现，检查保存配置兼容性；
+  仅对新范围执行真实服务、原生窗口、辅助功能与跨 DPI 验收。不得以历史专项要求扩大范围。
+
+按 KRC-1 至 KRC-5 顺序提交独立 PR；每片保持严格 Clippy、Rustfmt、现有测试与 Desktop CI 门禁，
+测试必须覆盖新入口和保留功能，不删除仍有效的安全回归。历史记录中的旧专项待办不再构成当前开发任务。
+
+KRC-1 本地验收：默认 Topic 入口、五项资源导航、上下文辅助入口及诊断刷新生命周期已实施；
+删除 ACL/ksqlDB 的用户导航与概览卡片，保留旧面板内部回归和已保存配置兼容性。
+新增默认入口及离开集群信息页取消刷新测试。首轮测试发现窄窗口连接设置标签偏移，
+新建连接只保留配置页标签后复验通过；严格 Clippy 首次发现测试中禁止的 panic!，改为显式断言后通过。
+最终 Kafka 模块 56 项、共享 UI 212 项，共 268 项测试全部通过，0 失败、0 忽略；
+workspace 全目标严格 Clippy、Rustfmt、源码尺寸、日志规范和 diff 检查通过。
+证据在 Sprite 的 `/home/sprite/workspace/ramag-native-ui-test`：
+akhq-navigation-regression-final.log、akhq-navigation-workspace-clippy-final.log 及对应退出码。
+三平台 CI 和新范围完整原生视觉验收仍需独立核实；不以旧版截图或编译结果证明视觉通过。
+KRC-2 至 KRC-5 在本切片合并后按序推进。
+
+#### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）
 
 本次用户要求在状态统一之外重新设计 Kafka 工具界面。按现有共享 Pulse/Workbench 视觉系统，
 先处理影响消息操作空间与可用性的主工作流，再审查概览、Topics、消费者组及其余管理页面。
@@ -2488,8 +2529,10 @@ kafka-preview-workbench.log 及退出码；窗口记录 kafka-x11-cjk-capture.lo
 kafka-x11-interaction.log、kafka-x11-light-capture.log；
 原始截图 kafka-dark-cjk-selected.png、kafka-dark-topics.png、kafka-dark-overview-scroll.png、
 kafka-light-topic-detail.png、kafka-light-topic-resized.png 与 kafka-preview-screenshot-sha256.txt。
-本次预览切片三平台 PR CI 待验收；完整原生窗口视觉/交互、系统辅助功能、跨 DPI、
-生产安全配置兼容性仍待验收。
+[Desktop CI #48451118200](https://github.com/bruceblink/ramag-platform/actions/runs/48451118200)
+四项门禁通过；PR #27 已合并至 `53b7953dc1af3d2f2d088b23ecdc63c42ad0005c`。
+该预览能力保留为后续 KRC 范围内的验收工具。原有完整生态窗口专项由现行 KRC 队列替代；
+仅对保留功能重新确定视觉、交互、辅助功能、跨 DPI 与生产安全兼容性验收范围。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。

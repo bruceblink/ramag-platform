@@ -489,3 +489,53 @@ fn kafka_metrics_partition_browse_preserves_message_context(cx: &mut TestAppCont
     assert!(state.6, "指标定位不应自动启动消息读取");
     assert_eq!(read_calls.load(Ordering::Relaxed), 0);
 }
+
+#[gpui_kit::test]
+fn kafka_diagnostic_refresh_is_scoped_to_cluster_information(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let cluster = KafkaClusterConfig::new("Kafka", vec!["127.0.0.1:19092".into()]);
+    let service = Arc::new(
+        KafkaService::new(
+            Arc::new(MetricsKafkaDriver),
+            Arc::new(FakeStorage {
+                cluster: cluster.clone(),
+            }),
+        )
+        .with_monitoring_driver(Arc::new(MetricsMonitoringDriver {
+            snapshot: snapshot(),
+        })),
+    );
+    let mut entity = None;
+    let (_, visual_cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| KafkaView::new(service, window, cx));
+        entity = Some(view.clone());
+        let host = cx.new(|_| KafkaMetricsTestHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    assert!(entity.is_some(), "Kafka view must exist");
+    let Some(view) = entity else { return };
+    visual_cx.run_until_parked();
+    visual_cx.update(|window, app| {
+        view.update(app, |view, cx| {
+            view.clusters = vec![cluster.clone()];
+            view.select_cluster(cluster.id.clone(), window, cx);
+        });
+    });
+    visual_cx.run_until_parked();
+    assert!(view.read_with(visual_cx, |view, _| {
+        view.section == KafkaSection::Topics && view.metrics_refresh_cancelled.is_none()
+    }));
+    visual_cx.update(|window, app| {
+        view.update(app, |view, cx| {
+            view.navigate_to_section(KafkaSection::Overview, window, cx);
+            let cancelled = view.metrics_refresh_cancelled.clone();
+            assert!(
+                cancelled.is_some(),
+                "diagnostic page starts its own refresh"
+            );
+            view.navigate_to_section(KafkaSection::Topics, window, cx);
+            assert!(view.metrics_refresh_cancelled.is_none());
+            assert!(cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)));
+        });
+    });
+}

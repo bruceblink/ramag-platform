@@ -158,6 +158,8 @@ impl KafkaView {
         self.workspace_tabs_scroll
             .set_offset(gpui_kit::point(px(-99_999.0), px(0.0)));
         self.workspace_tabs_scroll
+            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+        self.workspace_tabs_scroll
             .scroll_to_item(KafkaSection::Config.index());
         self.security_protocol = KafkaSecurityProtocol::default();
         self.sasl_mechanism = KafkaSaslMechanism::Plain;
@@ -258,9 +260,9 @@ impl KafkaView {
         self.message_page = None;
         self.clear_message_tail(cx);
         self.selected_message = None;
-        self.section = KafkaSection::Overview;
+        self.section = KafkaSection::Topics;
         self.workspace_tabs_scroll
-            .scroll_to_item(KafkaSection::Overview.index());
+            .scroll_to_item(KafkaSection::Topics.index());
         self.set_form_from_config(&config, window, cx);
         self.notice = None;
         self.load_runtime(config, window, cx);
@@ -563,12 +565,11 @@ impl KafkaView {
                         ));
                     }
                 }
-                // 指标刷新和消费者组详细快照错峰，避免切换集群时同时保留两组大快照。
                 if this.section == KafkaSection::ConsumerGroups
                     && this.selected_cluster_id.is_some()
                 {
-                    this.load_consumer_groups_with_metrics(config.clone(), window, cx, true);
-                } else {
+                    this.load_consumer_groups(config.clone(), window, cx);
+                } else if this.section == KafkaSection::Overview {
                     this.start_metrics_refresh(config.clone(), window, cx);
                 }
                 cx.notify();

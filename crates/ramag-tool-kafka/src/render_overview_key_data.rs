@@ -225,56 +225,6 @@ impl KafkaView {
             )
         };
 
-        let (acl_value, acl_detail, acl_status, acl_label) = if self.loading_acls {
-            (
-                "读取中".to_owned(),
-                "正在读取 Kafka ACL".to_owned(),
-                ramag_ui::pulse_ui::PulseStatus::Warming,
-                "读取中",
-            )
-        } else if self.acl_error.is_some() {
-            (
-                "操作未成功".to_owned(),
-                "打开 ACL 页签重新读取".to_owned(),
-                ramag_ui::pulse_ui::PulseStatus::Failed,
-                "失败",
-            )
-        } else if self.acl_snapshot_current(cx) {
-            (
-                self.acls.len().to_string(),
-                "当前筛选条件下的 Kafka ACL 规则快照".to_owned(),
-                ramag_ui::pulse_ui::PulseStatus::Current,
-                "已读取",
-            )
-        } else {
-            (
-                "未读取".to_owned(),
-                "打开 ACL 页签读取".to_owned(),
-                ramag_ui::pulse_ui::PulseStatus::Unavailable,
-                "未读取",
-            )
-        };
-
-        let (ksqldb_value, ksqldb_detail, ksqldb_status, ksqldb_label) = if config
-            .as_ref()
-            .and_then(|config| config.ksqldb.endpoint.as_ref())
-            .is_some()
-        {
-            (
-                "已配置".to_owned(),
-                "已填写地址，服务可用性需查询验证".to_owned(),
-                ramag_ui::pulse_ui::PulseStatus::Unavailable,
-                "已配置",
-            )
-        } else {
-            (
-                "未配置".to_owned(),
-                "配置页未填写 ksqlDB 地址".to_owned(),
-                ramag_ui::pulse_ui::PulseStatus::Unavailable,
-                "未配置",
-            )
-        };
-
         v_flex()
             .id("kafka-overview-key-data")
             .debug_selector(|| "kafka-overview-key-data".into())
@@ -347,30 +297,6 @@ impl KafkaView {
                             cx,
                         )
                         .debug_selector(|| "kafka-overview-key-data-connect".into()),
-                    )
-                    .child(
-                        Self::render_key_data_card(
-                            KafkaSection::Acls,
-                            acl_value,
-                            acl_detail,
-                            acl_status,
-                            acl_label,
-                            theme,
-                            cx,
-                        )
-                        .debug_selector(|| "kafka-overview-key-data-acls".into()),
-                    )
-                    .child(
-                        Self::render_key_data_card(
-                            KafkaSection::KsqlDb,
-                            ksqldb_value,
-                            ksqldb_detail,
-                            ksqldb_status,
-                            ksqldb_label,
-                            theme,
-                            cx,
-                        )
-                        .debug_selector(|| "kafka-overview-key-data-ksqldb".into()),
                     ),
             )
     }

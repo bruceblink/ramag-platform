@@ -8,7 +8,8 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let restart_metrics = self.metrics_refresh_cancelled.is_some();
+        let restart_metrics =
+            self.section == KafkaSection::Overview && self.metrics_refresh_cancelled.is_some();
         self.load_consumer_groups_with_metrics(config, window, cx, restart_metrics);
     }
 
@@ -82,7 +83,7 @@ impl KafkaView {
                             Some((format!("读取消费者组失败：{}", error.user_message()), true));
                     }
                 }
-                if restart_metrics {
+                if restart_metrics && this.section == KafkaSection::Overview {
                     this.start_metrics_refresh(metrics_config.clone(), window, cx);
                 }
                 cx.notify();

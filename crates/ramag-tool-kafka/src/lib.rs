@@ -190,21 +190,30 @@ impl KafkaRangeMode {
 }
 
 impl KafkaSection {
-    const ALL: [Self; 9] = [
-        Self::Overview,
+    // Resource workflows form the primary navigation. Keep the legacy
+    // panels available for their existing regression coverage during the
+    // staged product contraction, but do not offer navigation to them.
+    const PRIMARY: [Self; 5] = [
         Self::Topics,
         Self::Messages,
         Self::ConsumerGroups,
         Self::SchemaRegistry,
         Self::Connect,
-        Self::KsqlDb,
-        Self::Acls,
-        Self::Config,
     ];
+
+    const LEGACY: [Self; 2] = [Self::Acls, Self::KsqlDb];
+
+    fn tabs(self) -> Vec<Self> {
+        let mut tabs = Self::PRIMARY.to_vec();
+        if !tabs.contains(&self) && !Self::LEGACY.contains(&self) {
+            tabs.insert(0, self);
+        }
+        tabs
+    }
 
     const fn label(self) -> &'static str {
         match self {
-            Self::Overview => "概览",
+            Self::Overview => "集群信息",
             Self::Topics => "Topics",
             Self::Messages => "消息",
             Self::ConsumerGroups => "消费者组",
@@ -212,22 +221,15 @@ impl KafkaSection {
             Self::Connect => "Kafka Connect",
             Self::KsqlDb => "ksqlDB",
             Self::Acls => "ACL",
-            Self::Config => "配置",
+            Self::Config => "连接设置",
         }
     }
 
-    const fn index(self) -> usize {
-        match self {
-            Self::Overview => 0,
-            Self::Topics => 1,
-            Self::Messages => 2,
-            Self::ConsumerGroups => 3,
-            Self::SchemaRegistry => 4,
-            Self::Connect => 5,
-            Self::KsqlDb => 6,
-            Self::Acls => 7,
-            Self::Config => 8,
-        }
+    fn index(self) -> usize {
+        Self::PRIMARY
+            .iter()
+            .position(|section| *section == self)
+            .unwrap_or(0)
     }
 }
 

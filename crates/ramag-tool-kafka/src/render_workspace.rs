@@ -10,8 +10,19 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let previous = self.section;
         self.section = section;
         self.workspace_tabs_scroll.scroll_to_item(section.index());
+        if previous == KafkaSection::Overview && section != KafkaSection::Overview {
+            self.invalidate_metrics_refresh();
+        }
+        if section == KafkaSection::Overview
+            && !self.loading_runtime
+            && self.metrics_refresh_cancelled.is_none()
+            && let Some(config) = self.selected_config()
+        {
+            self.start_metrics_refresh(config, window, cx);
+        }
         if section == KafkaSection::ConsumerGroups
             && !self.loading_runtime
             && let Some(config) = self.selected_config()
@@ -123,6 +134,14 @@ impl KafkaView {
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let compact = kafka_main_content_width(window) < 700.0;
+        let sections = if self.selected_cluster_id.is_none() && self.section == KafkaSection::Config
+        {
+            // A new connection has no resources to browse yet. Do not
+            // squeeze unrelated tabs into the short connection form.
+            vec![KafkaSection::Config]
+        } else {
+            self.section.tabs()
+        };
         let tabs = TabBar::new("kafka-workspace-tabs-scroll")
             .underline()
             .menu(true)
@@ -131,14 +150,15 @@ impl KafkaView {
             .when(compact, |tabs| tabs.w_full())
             .when(!compact, |tabs| tabs.flex_1())
             .selected_index(self.section.index())
-            .children(KafkaSection::ALL.into_iter().map(|section| {
+            .children(sections.iter().copied().map(|section| {
                 Tab::new()
                     .label(section.label())
                     .debug_selector(move || format!("kafka-section-{section:?}"))
             }))
             .on_click(cx.listener(move |this, index: &usize, window, cx| {
-                let section = KafkaSection::ALL[*index];
-                this.navigate_to_section(section, window, cx);
+                if let Some(&section) = sections.get(*index) {
+                    this.navigate_to_section(section, window, cx);
+                }
             }));
         let actions = h_flex()
             .debug_selector(|| "kafka-config-actions".into())
@@ -170,7 +190,39 @@ impl KafkaView {
                         })),
                 )
             });
-        // 窄窗口让标签横向滚动，并将保存操作独立放在下一行，避免控件被裁剪。
+        let utility_actions = h_flex()
+            .debug_selector(|| "kafka-workspace-utilities".into())
+            .flex_none()
+            .flex_wrap()
+            .gap(px(4.0))
+            .when(compact, |row| row.w_full().justify_end())
+            .when(self.selected_cluster_id.is_some(), |row| {
+                row.child(
+                    ramag_ui::clickable_button("kafka-open-cluster-info")
+                        .debug_selector(|| "kafka-open-cluster-info".into())
+                        .ghost()
+                        .small()
+                        .label("集群信息")
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.navigate_to_section(KafkaSection::Overview, window, cx);
+                        })),
+                )
+                .child(
+                    ramag_ui::clickable_button("kafka-open-connection-settings")
+                        .debug_selector(|| "kafka-open-connection-settings".into())
+                        .ghost()
+                        .small()
+                        .label("连接设置")
+                        .disabled(self.profile_action_blocked())
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.navigate_to_section(KafkaSection::Config, window, cx);
+                        })),
+                )
+            })
+            .when(self.section == KafkaSection::Config, |row| {
+                row.child(actions)
+            });
+        // 窄窗口让标签横向滚动，辅助操作在下一行。
         let workspace_header = if compact {
             v_flex()
                 .debug_selector(|| "kafka-workspace-tabs".into())
@@ -181,15 +233,11 @@ impl KafkaView {
                 .flex_none()
                 .gap(px(8.0))
                 .px(px(12.0))
-                .when(self.section == KafkaSection::Config, |header| {
-                    header.pb(px(8.0))
-                })
+                .pb(px(8.0))
                 .border_b_1()
                 .border_color(theme.border)
                 .child(tabs)
-                .when(self.section == KafkaSection::Config, |row| {
-                    row.child(actions)
-                })
+                .child(utility_actions)
                 .into_any_element()
         } else {
             h_flex()
@@ -205,9 +253,7 @@ impl KafkaView {
                 .border_b_1()
                 .border_color(theme.border)
                 .child(tabs)
-                .when(self.section == KafkaSection::Config, |row| {
-                    row.child(actions)
-                })
+                .child(utility_actions)
                 .into_any_element()
         };
         let panel = match self.section {

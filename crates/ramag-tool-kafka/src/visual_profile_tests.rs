@@ -136,26 +136,47 @@ fn kafka_welcome_action_stays_reachable_in_a_short_compact_window(cx: &mut TestA
     assert!(save.origin.y >= main.origin.y);
     assert!(save.bottom() <= main.bottom());
 
-    // 窄屏标签栏保持横向滚动；切换到每个后续页面时，当前标签必须自动滚入可见区域。
-    let Some(tab_scroll) = visual_cx.debug_bounds("kafka-workspace-tabs-scroll") else {
-        return;
-    };
+    // Start from a saved connection. Auxiliary pages are not permanent
+    // resource tabs; the connection form must remain reachable explicitly.
+    visual_cx.simulate_resize(size(px(360.0), px(640.0)));
+    visual_cx.update(|window, app| {
+        kafka_entity.update(app, |view, cx| {
+            view.clusters = vec![cluster.clone()];
+            view.select_cluster(cluster.id.clone(), window, cx);
+        });
+    });
+    visual_cx.run_until_parked();
+    assert_eq!(
+        kafka_entity.read_with(visual_cx, |view, _| view.section),
+        KafkaSection::Topics
+    );
+    assert!(visual_cx.debug_bounds("kafka-section-Acls").is_none());
+    assert!(visual_cx.debug_bounds("kafka-section-KsqlDb").is_none());
+    assert!(visual_cx.debug_bounds("kafka-section-Overview").is_none());
+    assert!(visual_cx.debug_bounds("kafka-section-Config").is_none());
+    assert!(visual_cx.debug_bounds("kafka-open-cluster-info").is_some());
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-open-connection-settings")
+            .is_some()
+    );
     for (section, selector) in [
-        (KafkaSection::Overview, "kafka-section-Overview"),
         (KafkaSection::Topics, "kafka-section-Topics"),
         (KafkaSection::Messages, "kafka-section-Messages"),
         (KafkaSection::ConsumerGroups, "kafka-section-ConsumerGroups"),
         (KafkaSection::SchemaRegistry, "kafka-section-SchemaRegistry"),
         (KafkaSection::Connect, "kafka-section-Connect"),
-        (KafkaSection::KsqlDb, "kafka-section-KsqlDb"),
-        (KafkaSection::Acls, "kafka-section-Acls"),
-        (KafkaSection::Config, "kafka-section-Config"),
     ] {
-        super::click(visual_cx, selector);
+        visual_cx.update(|window, app| {
+            kafka_entity.update(app, |view, cx| {
+                view.navigate_to_section(section, window, cx);
+            });
+        });
         visual_cx.run_until_parked();
         let tab = visual_cx.debug_bounds(selector);
-        assert!(tab.is_some(), "标签应保持渲染: {section:?}");
-        let Some(tab) = tab else {
+        let tab_scroll = visual_cx.debug_bounds("kafka-workspace-tabs-scroll");
+        assert!(tab.is_some(), "primary tab: {section:?}");
+        let (Some(tab), Some(tab_scroll)) = (tab, tab_scroll) else {
             return;
         };
         assert!(
@@ -163,9 +184,13 @@ fn kafka_welcome_action_stays_reachable_in_a_short_compact_window(cx: &mut TestA
                 && tab.right() <= tab_scroll.right()
                 && tab.origin.y >= tab_scroll.origin.y
                 && tab.bottom() <= tab_scroll.bottom(),
-            "窄屏切换后当前标签应自动滚入可见区域: section={section:?}, tab={tab:?}, scroll={tab_scroll:?}"
+            "selected tab should be visible: {section:?}, tab={tab:?}, scroll={tab_scroll:?}"
         );
     }
+    super::click(visual_cx, "kafka-open-connection-settings");
+    visual_cx.run_until_parked();
+    assert!(visual_cx.debug_bounds("kafka-config").is_some());
+    assert!(visual_cx.debug_bounds("kafka-ksqldb-config").is_none());
 
     visual_cx.simulate_resize(size(px(1024.0), px(720.0)));
     visual_cx.run_until_parked();
