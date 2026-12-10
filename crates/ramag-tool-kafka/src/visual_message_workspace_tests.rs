@@ -160,10 +160,49 @@ fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
         assert!(cx.debug_bounds("kafka-mode-stop-tail").is_some());
         assert!(!cancelled.load(Ordering::Acquire));
 
+        // Both read modes can be active. Cancelling one must leave the other
+        // task and its generation unchanged, even from the Produce page.
+        let history_cancelled = Arc::new(AtomicBool::new(false));
+        let (history_request, tail_request) = view.update(cx, |view, cx| {
+            view.loading_messages = true;
+            view.message_read_cancelled = Some(history_cancelled.clone());
+            cx.notify();
+            (view.message_request_id, view.message_tail_request_id)
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-mode-cancel-read").is_some());
+        click(cx, "kafka-mode-cancel-read");
+        cx.run_until_parked();
+        assert!(history_cancelled.load(Ordering::Acquire));
+        assert!(!cancelled.load(Ordering::Acquire));
+        view.read_with(cx, |view, _| {
+            assert!(!view.loading_messages);
+            assert_eq!(view.message_request_id, history_request.wrapping_add(1));
+            assert!(view.message_tail_running);
+            assert_eq!(view.message_tail_request_id, tail_request);
+        });
+
+        let next_history_cancelled = Arc::new(AtomicBool::new(false));
+        let history_request = view.update(cx, |view, cx| {
+            view.loading_messages = true;
+            view.message_read_cancelled = Some(next_history_cancelled.clone());
+            cx.notify();
+            view.message_request_id
+        });
+        cx.run_until_parked();
         click(cx, "kafka-mode-stop-tail");
         cx.run_until_parked();
         assert!(cancelled.load(Ordering::Acquire));
-        assert!(!view.read_with(cx, |view, _| view.message_tail_running));
+        assert!(!next_history_cancelled.load(Ordering::Acquire));
+        view.read_with(cx, |view, _| {
+            assert!(!view.message_tail_running);
+            assert_eq!(view.message_tail_request_id, tail_request.wrapping_add(1));
+            assert!(view.loading_messages);
+            assert_eq!(view.message_request_id, history_request);
+        });
+        click(cx, "kafka-mode-cancel-read");
+        cx.run_until_parked();
+        assert!(next_history_cancelled.load(Ordering::Acquire));
 
         click(cx, "kafka-message-mode-browse");
         cx.run_until_parked();
