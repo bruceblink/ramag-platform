@@ -2244,8 +2244,23 @@ Linux/macOS Kafka 模块各 56 项通过、0 失败、0 忽略。
 KRC-2 第三切片：默认折叠高级消息筛选，保留显式 Partition、范围、Limit、搜索输入及读取/取消入口；
 持续展示有效搜索字段和匹配模式，展开/收起不改变查询语义、任务代次或已有结果。
 已绑定 Topic 时不重复显示可编辑 Topic 输入；短窗口允许滚动到有界结果区域。
-新增默认折叠、筛选状态保持、结果高度和宽短窗口回归；本切片仍需 Desktop CI 验收。
-KRC-2 新范围的原生窗口交互验收尚未完成。
+新增默认折叠、筛选状态保持、结果高度和宽短窗口回归。
+[PR #31](https://github.com/bruceblink/ramag-platform/pull/31) 经 Rebase 合并至 `59d9d1fd5626fa4e957186eff996bba86844eebf`；
+[Desktop CI #48494764086](https://github.com/bruceblink/ramag-platform/actions/runs/48494764086) 源码及三平台门禁通过，
+Linux/macOS Kafka 模块各 56 项通过、0 失败、0 忽略。首轮测试目标缺少类型导入的问题已修复。
+合并前在 Sprite 对固定 PR head `41ba838992f951752b509798ac29edbc3e022c35`
+执行 `cargo clippy --locked -p ramag-tool-kafka --all-targets -- -D warnings`，退出码为 0；
+本地与合并主线文件树一致，远端开发分支已删除。
+
+用户于 2026-12-10 明确调整执行分工：本地必须在提交和推送前通过格式、源码规范及受影响 crate 的全目标编译检查
+（包含测试目标）；跨 crate 接口变更扩大至受影响的生产者和消费者，必要时使用 `cargo check-all`。
+编译失败、超时或证据缺失时禁止提交和推送代码。完整严格 Clippy、回归测试与三平台 Desktop CI 由 GitHub 执行，
+通过现有质量门禁后执行 Rebase 合并及远端分支清理；不再以本地重复全量测试作为前置条件。
+此执行分工不降低任何 CI、真实服务或原生窗口验收标准。
+
+KRC-2 三个实现切片及代码质量门禁已完成。新范围的真实窗口交互与辅助功能证据仍待补充：
+当前 Sprite 为 Linux 环境，尚未取得当前提交的 Windows 真实窗口 Computer Use 证据；
+旧版 Linux 预览程序、Headless GPUI 测试和三平台 CI 不构成新版本原生视觉验收。
 KRC-3 至 KRC-5 在 KRC-2 验收后按序推进。
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）
