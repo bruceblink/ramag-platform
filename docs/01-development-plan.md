@@ -2258,10 +2258,24 @@ Linux/macOS Kafka 模块各 56 项通过、0 失败、0 忽略。首轮测试目
 通过现有质量门禁后执行 Rebase 合并及远端分支清理；不再以本地重复全量测试作为前置条件。
 此执行分工不降低任何 CI、真实服务或原生窗口验收标准。
 
-KRC-2 三个实现切片及代码质量门禁已完成。新范围的真实窗口交互与辅助功能证据仍待补充：
-当前 Sprite 为 Linux 环境，尚未取得当前提交的 Windows 真实窗口 Computer Use 证据；
-旧版 Linux 预览程序、Headless GPUI 测试和三平台 CI 不构成新版本原生视觉验收。
-KRC-3 至 KRC-5 在 KRC-2 验收后按序推进。
+KRC-2 补充修复：历史读取与实时消费独立取消，共享资源上下文变更仍统一清理；
+[PR #33](https://github.com/bruceblink/ramag-platform/pull/33) 经 Rebase 合并至 `e11685b3214fb202b3b2d89543b9ed2de5de2220`，
+[Desktop CI #48509645514](https://github.com/bruceblink/ramag-platform/actions/runs/48509645514) 源码及三平台门禁通过，
+Linux/macOS Kafka 模块各 56 项通过、0 失败、0 忽略；提交前本地全目标编译通过，合并后远端分支已删除。
+
+KRC-2 代码实现及代码质量门禁已完成，真实窗口交互与辅助功能验收仍未完成。
+当前 Sprite 为 Linux 环境，尚未取得最新 Windows 真实窗口 Computer Use 证据；
+Linux 原生预览重建也受到存储 I/O 等待影响。旧预览、Headless GPUI 测试及 CI 不能替代真实窗口验收。
+执行顺序调整：KRC-3、KRC-4 按代码质量门禁继续开发；未完成的 KRC-2 原生窗口证据并入 KRC-5 的整体验收，
+作为明确的未关闭验收项保留，不降低验收标准，不宣告整体原生验收通过。
+
+本地执行分工进一步明确：优先使用 `cargo check --locked -p ramag-tool-kafka --all-targets` 确保代码及测试目标编译；
+不强制本地执行 Clippy 和测试，完整检查与回归由 GitHub Desktop CI 执行。
+
+KRC-3 第一切片（待 CI 验收）：默认突出状态、成员、已观测 Topic 和 Lag；
+Topic 摘要根据成员分配及位点快照去重，不将历史位点或未提交记录误称为完整当前订阅。
+Offset 重置默认折叠，只读时隐藏；刷新或更换组及退出管理模式后收起，保留原有授权、快照新鲜度和明确确认保护。
+本切片不新增远程管理操作，不修改协议适配或其他模块。
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）
 

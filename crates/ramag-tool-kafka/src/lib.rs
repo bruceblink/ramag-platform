@@ -256,6 +256,7 @@ pub struct KafkaView {
     consumer_groups: Vec<KafkaConsumerGroup>,
     consumer_groups_loaded: bool,
     selected_consumer_group: Option<String>,
+    consumer_group_reset_expanded: bool,
     consumer_group_error: Option<String>,
     schema_subjects: Vec<KafkaSchemaRegistrySubject>,
     schema_subject_search: Entity<InputState>,

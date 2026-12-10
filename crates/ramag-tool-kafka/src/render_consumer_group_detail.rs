@@ -1,5 +1,6 @@
 use super::render_consumer_group_helpers::{
-    consumer_member_row, consumer_offset_row, empty_group_message, group_metric, summarize_lag,
+    consumer_member_row, consumer_offset_row, empty_group_message, group_metric,
+    observed_group_topic_summary, summarize_lag,
 };
 use super::*;
 
@@ -22,6 +23,7 @@ impl KafkaView {
             && !self.loading_runtime;
         let reset_disabled =
             self.admin_write_blocked() || !snapshot_current || group.offsets.is_empty();
+        let (topic_count, topic_summary) = observed_group_topic_summary(group);
         let lag = summarize_lag(&group.offsets);
         let lag_total = if lag.known == 0 {
             "未知".to_owned()
@@ -164,31 +166,6 @@ impl KafkaView {
                 )
             })
             .child(
-                v_flex()
-                    .id("kafka-consumer-group-reset-section")
-                    .debug_selector(|| "kafka-consumer-group-reset-section".into())
-                    .w_full()
-                    .min_w_0()
-                    .flex_none()
-                    .gap(px(6.0))
-                    .p(px(8.0))
-                    .border_1()
-                    .border_color(theme.border)
-                    .rounded(px(6.0))
-                    .child(section_heading(
-                        "Offset 重置",
-                        if !snapshot_current {
-                            "请先成功刷新快照。"
-                        } else if !self.read_only.allows_admin() {
-                            "当前为只读保护。"
-                        } else {
-                            "先停止该组消费者；重置全部已读取 Offset 前必须确认。"
-                        },
-                        &theme,
-                    ))
-                    .child(self.render_consumer_group_reset_actions(reset_disabled, cx)),
-            )
-            .child(
                 h_flex()
                     .w_full()
                     .min_w_0()
@@ -201,21 +178,37 @@ impl KafkaView {
                         &theme,
                     ))
                     .child(group_metric(
-                        "协议",
-                        group.protocol.as_deref().unwrap_or("未知"),
-                        &theme,
-                    ))
-                    .child(group_metric(
                         "成员",
                         &group.members.len().to_string(),
                         &theme,
                     ))
-                    .child(group_metric("Offset", &offset_count.to_string(), &theme))
                     .child(group_metric(
-                        "分配 Partition",
-                        &assignment_count.to_string(),
+                        "已观测 Topic",
+                        &topic_count.to_string(),
                         &theme,
                     )),
+            )
+            .child(
+                v_flex()
+                    .id("kafka-consumer-group-observed-topics")
+                    .debug_selector(|| "kafka-consumer-group-observed-topics".into())
+                    .w_full()
+                    .min_w_0()
+                    .flex_none()
+                    .gap(px(3.0))
+                    .child(section_heading(
+                        "已观测 Topic",
+                        "来自成员分配和位点快照，不代表完整的当前订阅。",
+                        &theme,
+                    ))
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .text_xs()
+                            .whitespace_normal()
+                            .child(topic_summary),
+                    ),
             )
             .child(section_heading(
                 "已提交 Offset",
@@ -252,10 +245,51 @@ impl KafkaView {
                             )),
                     ),
             )
+            .when(self.read_only.allows_admin(), |panel| {
+                panel.child(
+                    v_flex()
+                        .id("kafka-consumer-group-reset-section")
+                        .debug_selector(|| "kafka-consumer-group-reset-section".into())
+                        .w_full()
+                        .min_w_0()
+                        .flex_none()
+                        .gap(px(6.0))
+                        .child(
+                            ramag_ui::clickable_button("kafka-consumer-group-reset-toggle")
+                                .debug_selector(|| "kafka-consumer-group-reset-toggle".into())
+                                .outline()
+                                .small()
+                                .label(if self.consumer_group_reset_expanded {
+                                    "收起 Offset 重置"
+                                } else {
+                                    "Offset 重置…"
+                                })
+                                .disabled(reset_disabled && !self.consumer_group_reset_expanded)
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.consumer_group_reset_expanded =
+                                        !this.consumer_group_reset_expanded;
+                                    cx.notify();
+                                })),
+                        )
+                        .when(self.consumer_group_reset_expanded, |section| {
+                            section
+                                .child(section_heading(
+                                    "Offset 重置",
+                                    "先停止该组消费者；重置全部已读取 Offset 前必须确认。",
+                                    &theme,
+                                ))
+                                .child(self.render_consumer_group_reset_actions(reset_disabled, cx))
+                        }),
+                )
+            })
             .child(offset_rows)
             .child(section_heading(
                 "成员与分配",
-                "快照中的活跃成员以及 Kafka 分配的 Topic/Partition",
+                format!(
+                    "{} 个分配 Partition · 协议：{}",
+                    assignment_count,
+                    group.protocol.as_deref().unwrap_or("未知")
+                ),
                 &theme,
             ))
             .child(member_rows);

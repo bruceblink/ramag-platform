@@ -1,6 +1,45 @@
 use super::*;
 
 const MAX_VISIBLE_GROUP_ASSIGNMENTS: usize = 200;
+const MAX_VISIBLE_OBSERVED_TOPICS: usize = 8;
+
+/// A group snapshot contains assignments and offset records, not a complete
+/// subscription declaration. Deduplicate both sources without claiming that
+/// an offset from a formerly assigned Topic is a current subscription.
+pub(super) fn observed_group_topics(
+    group: &KafkaConsumerGroup,
+) -> std::collections::BTreeSet<&str> {
+    group
+        .members
+        .iter()
+        .flat_map(|member| {
+            member
+                .assigned_partitions
+                .iter()
+                .map(|assignment| assignment.topic.as_str())
+        })
+        .chain(group.offsets.iter().map(|offset| offset.topic.as_str()))
+        .collect()
+}
+
+pub(super) fn observed_group_topic_summary(group: &KafkaConsumerGroup) -> (usize, String) {
+    let topics = observed_group_topics(group);
+    let count = topics.len();
+    let text = if count == 0 {
+        "当前快照没有 Topic 记录".into()
+    } else {
+        let mut names = topics
+            .into_iter()
+            .take(MAX_VISIBLE_OBSERVED_TOPICS)
+            .collect::<Vec<_>>()
+            .join(", ");
+        if count > MAX_VISIBLE_OBSERVED_TOPICS {
+            names.push_str(&format!("（显示 {MAX_VISIBLE_OBSERVED_TOPICS} / {count}）"));
+        }
+        names
+    };
+    (count, text)
+}
 
 pub(super) fn matching_consumer_group_indices(
     groups: &[ramag_domain::entities::KafkaConsumerGroup],
@@ -217,6 +256,67 @@ pub(super) fn summarize_lag(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn observed_topics_deduplicate_assignments_and_offsets_without_inferring_subscriptions() {
+        let mut group = KafkaConsumerGroup {
+            group_id: "group".into(),
+            state: None,
+            protocol: None,
+            members: Vec::new(),
+            offsets: Vec::new(),
+        };
+        assert_eq!(observed_group_topics(&group).len(), 0);
+        group
+            .members
+            .push(ramag_domain::entities::KafkaConsumerMember {
+                member_id: "member".into(),
+                client_id: "client".into(),
+                client_host: None,
+                assigned_partitions: ["assigned", "shared"]
+                    .into_iter()
+                    .map(
+                        |topic| ramag_domain::entities::KafkaConsumerPartitionAssignment {
+                            topic: topic.into(),
+                            partition: 0,
+                        },
+                    )
+                    .collect(),
+            });
+        group.offsets = ["shared", "offset-only"]
+            .into_iter()
+            .map(|topic| ramag_domain::entities::KafkaConsumerGroupOffset {
+                topic: topic.into(),
+                partition: 0,
+                committed_offset: Some(0),
+                end_offset: None,
+                lag: None,
+            })
+            .collect();
+        assert_eq!(
+            observed_group_topics(&group)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            vec!["assigned", "offset-only", "shared"]
+        );
+        assert_eq!(
+            observed_group_topic_summary(&group),
+            (3, "assigned, offset-only, shared".into())
+        );
+        group.offsets.extend((0..8).map(|index| {
+            ramag_domain::entities::KafkaConsumerGroupOffset {
+                topic: format!("topic-{index}"),
+                partition: 0,
+                committed_offset: None,
+                end_offset: None,
+                lag: None,
+            }
+        }));
+        let (count, summary) = observed_group_topic_summary(&group);
+        assert_eq!(count, 11);
+        assert!(summary.ends_with("（显示 8 / 11）"));
+        assert!(!summary.contains("topic-7"));
+    }
 
     #[test]
     fn lag_summary_separates_zero_unknown_negative_and_large_values() {

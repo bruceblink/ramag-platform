@@ -14,6 +14,7 @@ impl KafkaView {
         self.reset_ksqldb_query();
         self.reset_acl_state(window, cx);
         self.read_only = config.read_only;
+        self.consumer_group_reset_expanded = false;
         set_value(&self.name, config.name.clone(), window, cx);
         set_value(
             &self.bootstrap_servers,
