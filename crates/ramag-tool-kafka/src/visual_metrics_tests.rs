@@ -367,6 +367,7 @@ fn kafka_metrics_partition_browse_preserves_message_context(cx: &mut TestAppCont
     cx.update(gpui_kit::component::init);
     let cluster = KafkaClusterConfig::new("Metrics 定位 Kafka", vec!["127.0.0.1:19092".into()]);
     let read_calls = Arc::new(AtomicUsize::new(0));
+    let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let service = Arc::new(
         KafkaService::new(
             Arc::new(MetricsBrowseKafkaDriver {
@@ -414,9 +415,36 @@ fn kafka_metrics_partition_browse_preserves_message_context(cx: &mut TestAppCont
         view.message_mode = crate::KafkaMessageMode::Produce;
         view.message_page = Some(KafkaMessagePage::empty());
         view.selected_message = Some(0);
+        view.selected_topic = Some("previous.events".into());
         view.loading_messages = true;
+        view.message_read_cancelled = Some(cancelled.clone());
         cx.notify();
     });
+
+    // A diagnostic shortcut must not cancel an in-flight read or replace
+    // its context. After explicit cancellation, the same shortcut is usable.
+    visual_cx.update(|window, app| {
+        kafka_entity.update(app, |view, cx| {
+            let request_id = view.message_request_id;
+            view.open_partition_messages("metrics.events".into(), 0, window, cx);
+            assert_eq!(view.section, KafkaSection::Overview);
+            assert_eq!(view.selected_topic.as_deref(), Some("previous.events"));
+            assert_eq!(view.message_request_id, request_id);
+            assert!(view.loading_messages);
+            assert!(view.message_page.is_some());
+            assert_eq!(view.selected_message, Some(0));
+            assert!(!cancelled.load(Ordering::Acquire));
+            assert!(view.notice.as_ref().is_some_and(|(_, error)| *error));
+
+            view.cancel_message_read(cx);
+            assert!(cancelled.load(Ordering::Acquire));
+            assert!(!view.loading_messages);
+            view.notice = None;
+            cx.notify();
+        });
+    });
+    assert_eq!(read_calls.load(Ordering::Relaxed), 0);
+
     for width in [360.0, 900.0, 1200.0] {
         visual_cx.simulate_resize(size(px(width), px(900.0)));
         visual_cx.run_until_parked();
