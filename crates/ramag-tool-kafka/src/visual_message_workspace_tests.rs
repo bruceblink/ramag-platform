@@ -4,6 +4,7 @@
 use super::*;
 use crate::KafkaMessageMode;
 use gpui_kit::{ScrollDelta, ScrollEvent, TouchPhase};
+use ramag_domain::entities::KafkaMessageSearchMode;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 struct WorkspaceHost {
