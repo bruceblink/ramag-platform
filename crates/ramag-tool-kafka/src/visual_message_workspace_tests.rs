@@ -60,6 +60,9 @@ fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
         cx.simulate_resize(size(px(1440.0), px(900.0)));
         view.update(cx, |view, cx| {
             view.message_mode = KafkaMessageMode::Browse;
+            view.message_search_options_expanded = false;
+            view.search_fields = [true, true, true];
+            view.search_mode = KafkaMessageSearchMode::Literal;
             view.message_page = None;
             view.notice = None;
             cx.notify();
@@ -76,6 +79,26 @@ fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
         cx.run_until_parked();
         assert!(cx.debug_bounds("kafka-history-empty").is_some());
         assert!(cx.debug_bounds("kafka-history-not-read").is_none());
+
+        // Advanced search is opt-in, but its effective scope is always visible.
+        assert!(cx.debug_bounds("kafka-message-search-options").is_none());
+        assert!(cx.debug_bounds("kafka-message-search-note").is_some());
+        let request_id = view.read_with(cx, |view, _| view.message_request_id);
+        click(cx, "kafka-message-search-options-toggle");
+        cx.run_until_parked();
+        click(cx, "kafka-search-field-0");
+        click(cx, "kafka-search-mode-regex");
+        cx.run_until_parked();
+        click(cx, "kafka-message-search-options-toggle");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("kafka-message-search-options").is_none());
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.search_fields, [false, true, true]);
+            assert_eq!(view.search_mode, KafkaMessageSearchMode::Regex);
+            assert_eq!(view.message_request_id, request_id);
+            assert!(view.message_page.is_some());
+            assert!(!view.loading_messages);
+        });
 
         click(cx, "kafka-message-mode-live");
         cx.run_until_parked();
@@ -145,6 +168,11 @@ fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
         cx.run_until_parked();
         assert!(cx.debug_bounds("kafka-history-empty").is_some());
         assert!(cx.debug_bounds("kafka-message-producer").is_none());
+        assert!(cx.debug_bounds("kafka-message-search-options").is_none());
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.search_fields, [false, true, true]);
+            assert_eq!(view.search_mode, KafkaMessageSearchMode::Regex);
+        });
     }
 
     let error = "模拟 Kafka 读取失败，请检查连接。\n".repeat(180);

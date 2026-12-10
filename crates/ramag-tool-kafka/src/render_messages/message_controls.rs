@@ -131,6 +131,7 @@ impl KafkaView {
                     ramag_ui::clickable_button(SharedString::from(format!(
                         "kafka-search-field-{index}"
                     )))
+                    .debug_selector(move || format!("kafka-search-field-{index}"))
                     .small()
                     .label(search_field_label(field))
                     .when(selected, |button| button.primary())
@@ -160,6 +161,10 @@ impl KafkaView {
                         "kafka-search-mode-{}",
                         mode.label()
                     )))
+                    .debug_selector(move || match mode {
+                        KafkaMessageSearchMode::Literal => "kafka-search-mode-literal".into(),
+                        KafkaMessageSearchMode::Regex => "kafka-search-mode-regex".into(),
+                    })
                     .small()
                     .label(mode.label())
                     .when(selected, |button| button.primary())
@@ -181,11 +186,13 @@ impl KafkaView {
             .flex_wrap()
             .items_end()
             .gap(px(8.0))
-            .child(field(
-                "Topic",
-                Input::new(&self.topic_input).small().disabled(self.selected_topic.is_some()),
-                if compact { 0.0 } else { 190.0 },
-            ))
+            .when(self.selected_topic.is_none(), |row| {
+                row.child(field(
+                    "Topic",
+                    Input::new(&self.topic_input).small(),
+                    if compact { 0.0 } else { 190.0 },
+                ))
+            })
             .child(field(
                 "Partition",
                 Input::new(&self.partition_input).small(),
@@ -249,12 +256,39 @@ impl KafkaView {
             .child(search_mode);
         let message_search_options = h_flex()
             .debug_selector(|| "kafka-message-search-options".into())
+            .w_full()
             .min_w_0()
+            .flex_wrap()
             .items_end()
             .gap(px(10.0))
-            .when(compact, |options| options.w_full().flex_wrap())
             .child(message_search_fields)
             .child(message_search_mode_field);
+        // The collapsed panel must not conceal the effective search scope.
+        let fields = self
+            .selected_search_fields()
+            .into_iter()
+            .map(search_field_label)
+            .collect::<Vec<_>>()
+            .join(" / ");
+        let summary = if fields.is_empty() {
+            "未选择搜索字段".to_owned()
+        } else {
+            format!("{} · {fields}", self.search_mode.label())
+        };
+        let search_options_toggle = ramag_ui::clickable_button("kafka-message-search-options-toggle")
+            .debug_selector(|| "kafka-message-search-options-toggle".into())
+            .outline()
+            .small()
+            .flex_none()
+            .label(if self.message_search_options_expanded {
+                "收起高级筛选"
+            } else {
+                "高级筛选"
+            })
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.message_search_options_expanded = !this.message_search_options_expanded;
+                cx.notify();
+            }));
         v_flex()
             .w_full()
             .min_w_0()
@@ -280,18 +314,21 @@ impl KafkaView {
                     .gap(px(8.0))
                     .when(compact, |row| row.flex_col().items_stretch())
                     .child(message_search)
-                    .child(message_search_options)
+                    .child(search_options_toggle)
                     .child(
                         div()
                             .debug_selector(|| "kafka-message-search-note".into())
-                            .flex_1()
                             .min_w_0()
+                            .when(compact, |note| note.w_full().flex_none())
+                            .when(!compact, |note| note.flex_1().text_right())
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .text_right()
-                            .truncate()
-                            .child("只读扫描 · 不提交 Offset"),
+                            .whitespace_normal()
+                            .child(format!("{summary} · 只读扫描，不提交 Offset")),
                     ),
             )
+            .when(self.message_search_options_expanded, |page| {
+                page.child(message_search_options)
+            })
     }
 }

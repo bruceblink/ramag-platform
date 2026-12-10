@@ -522,6 +522,7 @@ impl KafkaView {
             message_tail_window_bytes_input,
             message_tail_max_message_bytes_input,
             message_tail_poll_timeout_input,
+            message_search_options_expanded: false,
             search_fields: [true, true, true],
             search_mode: KafkaMessageSearchMode::Literal,
             range_mode: KafkaRangeMode::Offset,

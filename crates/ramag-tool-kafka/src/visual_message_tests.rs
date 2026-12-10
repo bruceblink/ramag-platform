@@ -63,6 +63,7 @@ fn kafka_message_table_and_detail_fit_three_window_widths(cx: &mut TestAppContex
             kafka_version: Some("4.0.0".into()),
         });
         view.section = KafkaSection::Messages;
+        view.message_search_options_expanded = true;
         view.loading_clusters = false;
         view.loading_runtime = false;
         view.loading_messages = false;
@@ -124,6 +125,7 @@ fn kafka_message_table_and_detail_fit_three_window_widths(cx: &mut TestAppContex
         (800.0, 500.0),
         (1024.0, 900.0),
         (1202.0, 812.0),
+        (1440.0, 500.0),
         (1440.0, 900.0),
     ] {
         visual_cx.simulate_resize(size(px(width), px(height)));
@@ -269,7 +271,7 @@ fn kafka_message_table_and_detail_fit_three_window_widths(cx: &mut TestAppContex
             );
         }
 
-        if width < 1280.0 {
+        if width < 1280.0 || height < 720.0 {
             let max_page_offset =
                 kafka_entity.read_with(visual_cx, |view, _| view.message_page_scroll.max_offset());
             if max_page_offset.y == px(0.0) {

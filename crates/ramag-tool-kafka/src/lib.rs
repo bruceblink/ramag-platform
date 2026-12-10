@@ -387,6 +387,7 @@ pub struct KafkaView {
     message_tail_window_bytes_input: Entity<InputState>,
     message_tail_max_message_bytes_input: Entity<InputState>,
     message_tail_poll_timeout_input: Entity<InputState>,
+    message_search_options_expanded: bool,
     search_fields: [bool; 3],
     search_mode: KafkaMessageSearchMode,
     range_mode: KafkaRangeMode,
