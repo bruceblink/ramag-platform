@@ -28,6 +28,10 @@ where
                 Err(error) => return Err(error),
             }
         };
+        // Accepted sockets can inherit nonblocking mode on BSD/macOS.
+        // Only accept needs polling; HTTP request/response I/O must use bounded
+        // blocking operations so a fragmented request cannot race the fixture.
+        stream.set_nonblocking(false)?;
         stream.set_read_timeout(Some(Duration::from_secs(2)))?;
         stream.set_write_timeout(Some(Duration::from_secs(2)))?;
         let mut request = Vec::new();
