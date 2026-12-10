@@ -2237,7 +2237,15 @@ Linux/macOS Kafka 模块各 56 项通过、0 失败、0 忽略。
 KRC-2 第二切片：从连接设置移除全局运行配置入口，迁移至选中 Topic 的上下文子页；
 固定资源类型及名称，仅允许当前集群和当前 Topic 的配置读取与确认写入，保留同一资源的快照及编辑草稿。
 继续保留协议适配和历史回归，不开放全局 Broker 配置编辑入口。
-本切片仍需 Desktop CI 验收；KRC-2 剩余默认消息筛选收敛、结果空间优化及原生窗口验收尚未完成。
+[PR #30](https://github.com/bruceblink/ramag-platform/pull/30) 经 Rebase 合并至 `93828746`；
+[Desktop CI #48484859425](https://github.com/bruceblink/ramag-platform/actions/runs/48484859425) 源码及三平台门禁通过，
+Linux/macOS Kafka 模块各 56 项通过、0 失败、0 忽略。
+
+KRC-2 第三切片：默认折叠高级消息筛选，保留显式 Partition、范围、Limit、搜索输入及读取/取消入口；
+持续展示有效搜索字段和匹配模式，展开/收起不改变查询语义、任务代次或已有结果。
+已绑定 Topic 时不重复显示可编辑 Topic 输入；短窗口允许滚动到有界结果区域。
+新增默认折叠、筛选状态保持、结果高度和宽短窗口回归；本切片仍需 Desktop CI 验收。
+KRC-2 新范围的原生窗口交互验收尚未完成。
 KRC-3 至 KRC-5 在 KRC-2 验收后按序推进。
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）

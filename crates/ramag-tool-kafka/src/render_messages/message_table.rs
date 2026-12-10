@@ -6,9 +6,9 @@ impl KafkaView {
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let compact = f32::from(window.viewport_size().width) < 1280.0;
-        // A stacked table/detail needs the same outer scrolling breakpoint;
-        // otherwise fixed controls consume its entire remaining height.
-        let stacked_root = compact;
+        // Stacked results and short desktop windows need an outer scroll
+        // surface so expanded filters cannot consume the entire result height.
+        let stacked_root = compact || f32::from(window.viewport_size().height) < 720.0;
         let page = self.message_page.as_ref();
         let page_count = self.message_page_count();
         let current_page = self.message_page_index.min(page_count.saturating_sub(1));

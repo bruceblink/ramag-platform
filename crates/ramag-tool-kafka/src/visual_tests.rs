@@ -422,46 +422,48 @@ fn kafka_workspace_renders_real_data_and_cancel_control(cx: &mut TestAppContext)
     assert!(visual_cx.debug_bounds("kafka-read-messages").is_some());
     visual_cx.simulate_resize(size(px(1600.0), px(900.0)));
     visual_cx.run_until_parked();
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-message-search-options")
+            .is_none()
+    );
     let message_search_bounds = visual_cx.debug_bounds("kafka-message-search");
-    let message_search_fields_bounds = visual_cx.debug_bounds("kafka-message-search-fields");
-    let message_search_note_bounds = visual_cx.debug_bounds("kafka-message-search-note");
+    let toggle_bounds = visual_cx.debug_bounds("kafka-message-search-options-toggle");
+    let note_bounds = visual_cx.debug_bounds("kafka-message-search-note");
+    let messages_bounds = visual_cx.debug_bounds("kafka-messages");
     assert!(
         message_search_bounds.is_some()
-            && message_search_fields_bounds.is_some()
-            && message_search_note_bounds.is_some(),
-        "消息搜索控件应全部参与布局"
+            && toggle_bounds.is_some()
+            && note_bounds.is_some()
+            && messages_bounds.is_some()
     );
     let (
         Some(message_search_bounds),
-        Some(message_search_fields_bounds),
-        Some(message_search_note_bounds),
+        Some(toggle_bounds),
+        Some(note_bounds),
+        Some(messages_bounds),
     ) = (
         message_search_bounds,
-        message_search_fields_bounds,
-        message_search_note_bounds,
+        toggle_bounds,
+        note_bounds,
+        messages_bounds,
     )
     else {
         return;
     };
+    assert!(message_search_bounds.right() <= toggle_bounds.origin.x);
+    assert!(toggle_bounds.right() <= note_bounds.origin.x);
+    assert!(note_bounds.right() <= messages_bounds.right());
+    click(visual_cx, "kafka-message-search-options-toggle");
+    visual_cx.run_until_parked();
+    assert_within_width(visual_cx, "kafka-message-search-fields", 1600.0);
+    assert_within_width(visual_cx, "kafka-message-search-mode-field", 1600.0);
+    click(visual_cx, "kafka-message-search-options-toggle");
+    visual_cx.run_until_parked();
     assert!(
-        message_search_bounds.origin.x + message_search_bounds.size.width
-            <= message_search_fields_bounds.origin.x,
-        "搜索输入与字段按钮不应重叠: {message_search_bounds:?} / {message_search_fields_bounds:?}"
-    );
-    assert!(
-        message_search_fields_bounds.origin.x + message_search_fields_bounds.size.width
-            <= message_search_note_bounds.origin.x,
-        "字段按钮与扫描说明不应重叠: {message_search_fields_bounds:?} / {message_search_note_bounds:?}"
-    );
-    let messages_bounds = visual_cx.debug_bounds("kafka-messages");
-    assert!(messages_bounds.is_some(), "消息页面应参与布局");
-    let Some(messages_bounds) = messages_bounds else {
-        return;
-    };
-    assert!(
-        message_search_note_bounds.origin.x + message_search_note_bounds.size.width
-            <= messages_bounds.origin.x + messages_bounds.size.width,
-        "扫描说明不应溢出消息页面: {message_search_note_bounds:?} / {messages_bounds:?}"
+        visual_cx
+            .debug_bounds("kafka-message-search-options")
+            .is_none()
     );
     let range_mode_bounds = visual_cx.debug_bounds("kafka-range-mode");
     let range_input_bounds = visual_cx.debug_bounds("kafka-range-inputs");
@@ -510,6 +512,20 @@ fn kafka_workspace_renders_real_data_and_cancel_control(cx: &mut TestAppContext)
         view.loading_messages = false;
         cx.notify();
     });
+    visual_cx.run_until_parked();
+    let collapsed_table = visual_cx.debug_bounds("kafka-message-table");
+    click(visual_cx, "kafka-message-search-options-toggle");
+    visual_cx.run_until_parked();
+    let expanded_table = visual_cx.debug_bounds("kafka-message-table");
+    assert!(
+        collapsed_table
+            .zip(expanded_table)
+            .is_some_and(|(collapsed, expanded)| {
+                collapsed.size.height > expanded.size.height && expanded.size.height > px(0.0)
+            }),
+        "收起高级筛选应增加消息结果的可用高度"
+    );
+    click(visual_cx, "kafka-message-search-options-toggle");
     visual_cx.run_until_parked();
     assert!(
         visual_cx
