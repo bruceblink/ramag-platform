@@ -2464,7 +2464,32 @@ jmx-abnormal-broker-stopped.prom、jmx-abnormal-broker-stopped-repeat.prom、jmx
 jmx-abnormal-before-unit.log、jmx-abnormal-before-real.log、jmx-abnormal-combined-lib.log、
 jmx-abnormal-after-real.log、jmx-abnormal-recovery.log、jmx-abnormal-transport-clippy.log、
 jmx-abnormal-workspace-clippy.log、jmx-abnormal-workbench.log 与对应退出码。
-三平台 PR CI 待验收；完整原生窗口视觉/交互、系统辅助功能、跨 DPI、生产安全配置兼容性仍待验收。
+[Desktop CI #48442335091](https://github.com/bruceblink/ramag-platform/actions/runs/48442335091)
+通过；PR #26 经 Rebase 合并至 `fa1b0484c010077e343cf93f1f102e5ae2b4c1c8`。
+
+2026-12-10，基于 `fa1b0484` 扩展 Kafka 隔离原生预览入口。
+默认 Broker 仍为 127.0.0.1:19092；RAMAG_KAFKA_PREVIEW_BROKER_PORT、METRICS_PORT、
+REGISTRY_PORT、CONNECT_PORT、KSQLDB_PORT（后四项使用相同 RAMAG_KAFKA_PREVIEW_ 前缀）
+仅接受 1..65535 的十进制端口，初始地址由程序拼接回环 IP；可显式启用 METRICS_AUTH=fixture。
+预览使用临时 Redb 存储，不加载用户生产连接；默认 ReadOnly，装配真实读取、监控及辅助 HTTP
+适配器，不装配远程管理及生产适配器。该初始配置约束不是操作系统级网络隔离。
+新增三项配置测试覆盖默认只读、回环地址和测试认证、非法端口及未配置认证；全部通过。
+原生预览构建、workspace 全目标严格 Clippy、Rustfmt、源码尺寸、日志规范、diff 检查通过；
+Kafka 工作台 55 项、共享 UI 212 项，加预览配置 3 项，共 270 项定向测试通过。
+Linux X11/Xvfb 使用本地隔离 Kafka 测试 Broker（39092）和 JMX Exporter（19101），
+三分区消息总 offset 5000。真实预览窗口完成明暗主题启动、集群选择、Topic 导航与详情、
+概览滚动，以及从 1440x900 调整至 1024x768 的窗口操作与截图；辅助服务未配置状态有截图。
+这些证据来自隔离原生预览而非正式生产应用或 Headless GPUI；不证明物理显示、完整视觉一致性、
+全部输入路径、辅助功能树、跨 DPI、已配置辅助服务的窗口操作或生产安全配置已经验收。
+部分窄窗口详情可达性仍需继续核查。
+证据目录为 Sprite 的 `/home/sprite/workspace/ramag-native-ui-test`，包含
+kafka-preview-config-tests.log、kafka-preview-build.log、kafka-preview-workspace-clippy.log、
+kafka-preview-workbench.log 及退出码；窗口记录 kafka-x11-cjk-capture.log、
+kafka-x11-interaction.log、kafka-x11-light-capture.log；
+原始截图 kafka-dark-cjk-selected.png、kafka-dark-topics.png、kafka-dark-overview-scroll.png、
+kafka-light-topic-detail.png、kafka-light-topic-resized.png 与 kafka-preview-screenshot-sha256.txt。
+本次预览切片三平台 PR CI 待验收；完整原生窗口视觉/交互、系统辅助功能、跨 DPI、
+生产安全配置兼容性仍待验收。
 布局应遵循统一规则，同时保留工具职责：API 使用请求与响应分区；数据库保留对象树和稠密结果表；
 消息工具保留发布、订阅与消息流；终端、日志及系统监控保留对应内容的显示方式。
 主操作、次操作和危险操作应清楚区分，避免全部按钮同等突出、无必要的多层边框和卡片嵌套。

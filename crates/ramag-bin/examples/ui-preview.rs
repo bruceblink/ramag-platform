@@ -5,7 +5,9 @@
 //! 该模式仅连接本次预览创建的本地样例库。
 //! SQLite 窄屏验收：sqlite-designer dark 360 640 --compact-window
 //! API：api-local；连接 scripts/api-test 的本机 HTTP/gRPC 服务，包含可延迟的验收请求。
-//! Kafka：kafka；仅连接 scripts/kafka-test 的本机测试 Broker。
+//! Kafka：kafka；默认本机 Broker 19092。可通过 RAMAG_KAFKA_PREVIEW_BROKER_PORT
+//! 以及 METRICS_PORT、REGISTRY_PORT、CONNECT_PORT、KSQLDB_PORT（同一前缀）
+//! 显式指定同一隔离集群的回环端口；METRICS_AUTH=fixture 启用测试指标认证。
 //! 插件诊断：plugin-empty 或 plugin-failure；两者只构造本次窗口的受控验收状态。
 //! 对象存储：object_storage；只读取 RAMAG_OBJECT_PREVIEW_* 配置的本机回环测试服务。
 //! 容器：container-local；只使用 RAMAG_CONTAINER_PREVIEW_ENDPOINT 显式指定的本机只读 Docker 端点。
