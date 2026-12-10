@@ -223,16 +223,28 @@ impl KafkaView {
                     ),
             )
             .child(
-                ramag_ui::clickable_button("kafka-open-topic-messages")
-                    .debug_selector(|| "kafka-open-topic-messages".into())
-                    .outline()
-                    .small()
-                    .icon(IconName::Search)
-                    .label("浏览消息")
-                    .when(compact, |button| button.w_full())
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.open_topic_messages(window, cx);
-                    })),
+                ramag_ui::responsive_toolbar()
+                    .child(
+                        ramag_ui::clickable_button("kafka-open-topic-messages")
+                            .debug_selector(|| "kafka-open-topic-messages".into())
+                            .outline()
+                            .small()
+                            .icon(IconName::Search)
+                            .label("浏览消息")
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.open_topic_messages(window, cx);
+                            })),
+                    )
+                    .child(
+                        ramag_ui::clickable_button("kafka-open-topic-config")
+                            .debug_selector(|| "kafka-open-topic-config".into())
+                            .outline()
+                            .small()
+                            .label("Topic 配置")
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.open_topic_config(window, cx);
+                            })),
+                    ),
             )
     }
 }

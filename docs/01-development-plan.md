@@ -2225,7 +2225,20 @@ workspace 全目标严格 Clippy、Rustfmt、源码尺寸、日志规范和 diff
 证据在 Sprite 的 `/home/sprite/workspace/ramag-native-ui-test`：
 akhq-navigation-regression-final.log、akhq-navigation-workspace-clippy-final.log 及对应退出码。
 三平台 CI 和新范围完整原生视觉验收仍需独立核实；不以旧版截图或编译结果证明视觉通过。
-KRC-2 至 KRC-5 在本切片合并后按序推进。
+KRC-1 主线 Desktop CI [#48469353091](https://github.com/bruceblink/ramag-platform/actions/runs/48469353091) 已通过。
+
+KRC-2 第一切片：移除独立消息导航，Topic/Partition 与消费者组 Offset 定位共用消息上下文；
+运行中的消息任务具有返回入口，切换目标前必须显式完成或取消任务，保留写入确认和只读保护。
+首次 Linux 回归发现旧指标定位测试仍要求隐式取消读取，已补充拒绝切换、显式取消、重新定位验收。
+[PR #29](https://github.com/bruceblink/ramag-platform/pull/29) 经 Rebase 合并至 `f2f9b402`；
+[Desktop CI #48480407976](https://github.com/bruceblink/ramag-platform/actions/runs/48480407976) 源码及三平台门禁通过，
+Linux/macOS Kafka 模块各 56 项通过、0 失败、0 忽略。
+
+KRC-2 第二切片：从连接设置移除全局运行配置入口，迁移至选中 Topic 的上下文子页；
+固定资源类型及名称，仅允许当前集群和当前 Topic 的配置读取与确认写入，保留同一资源的快照及编辑草稿。
+继续保留协议适配和历史回归，不开放全局 Broker 配置编辑入口。
+本切片仍需 Desktop CI 验收；KRC-2 剩余默认消息筛选收敛、结果空间优化及原生窗口验收尚未完成。
+KRC-3 至 KRC-5 在 KRC-2 验收后按序推进。
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）
 

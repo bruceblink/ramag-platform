@@ -289,11 +289,15 @@ fn kafka_loading_tables_keep_stable_geometry(cx: &mut TestAppContext) {
         ],
     );
 
-    kafka_entity.update(visual_cx, |view, cx| {
-        view.section = KafkaSection::Config;
-        view.loading_connectors = false;
-        view.loading_configs = true;
-        cx.notify();
+    visual_cx.update(|window, app| {
+        kafka_entity.update(app, |view, cx| {
+            view.section = KafkaSection::TopicConfig;
+            view.selected_topic = Some("events".into());
+            crate::set_value(&view.config_resource_name, "events", window, cx);
+            view.loading_connectors = false;
+            view.loading_configs = true;
+            cx.notify();
+        });
     });
     visual_cx.run_until_parked();
     assert_present(

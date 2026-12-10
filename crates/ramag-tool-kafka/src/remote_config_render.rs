@@ -1,7 +1,46 @@
 use super::*;
 
 impl KafkaView {
-    pub(super) fn render_remote_config(
+    pub(super) fn render_topic_config(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let valid = self.topic_config_target_matches(cx);
+        v_flex()
+            .id("kafka-topic-config")
+            .debug_selector(|| "kafka-topic-config".into())
+            .size_full()
+            .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p(px(14.0))
+            .gap(px(8.0))
+            .child(
+                ramag_ui::clickable_button("kafka-config-back-to-topics")
+                    .debug_selector(|| "kafka-config-back-to-topics".into())
+                    .ghost()
+                    .small()
+                    .label("返回 Topics")
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.navigate_to_section(KafkaSection::Topics, window, cx);
+                    })),
+            )
+            .when(valid, |page| {
+                page.child(self.render_remote_config(window, cx))
+            })
+            .when(!valid, |page| {
+                page.child(super::render_message_workspace::message_state_hint(
+                    "kafka-topic-config-no-target",
+                    ramag_ui::pulse_ui::PulseStatus::Unavailable,
+                    "未选中 Topic",
+                    "请返回 Topics 并选择要查看配置的资源。",
+                    cx,
+                ))
+            })
+    }
+
+    fn render_remote_config(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -12,83 +51,52 @@ impl KafkaView {
         let scope_matches = self.config_scope_matches(cx);
         let has_entries = scope_matches && !self.config_entries.is_empty();
         let stale = scope_matches && !self.config_snapshot_current;
-        let controls = if compact {
-            v_flex()
-                .id("kafka-config-query")
-                .debug_selector(|| "kafka-config-query".into())
-                .w_full()
-                .gap(px(10.0))
-                .child(field(
-                    "资源类型",
-                    self.render_config_resource_types(cx),
-                    0.0,
-                ))
-                .child(field(
-                    "资源名称",
-                    Input::new(&self.config_resource_name)
-                        .small()
-                        .disabled(read_disabled),
-                    0.0,
-                ))
-                .child(
-                    ramag_ui::clickable_button("kafka-config-read")
-                        .debug_selector(|| "kafka-config-read".into())
-                        .outline()
-                        .small()
-                        .icon(IconName::Search)
-                        .label(if self.loading_configs {
-                            "读取中"
-                        } else {
-                            "读取配置"
-                        })
-                        .when(compact, |button| button.w_full())
-                        .disabled(read_disabled)
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.load_configs(window, cx);
-                        })),
-                )
-                .into_any_element()
-        } else {
-            h_flex()
-                .id("kafka-config-query")
-                .debug_selector(|| "kafka-config-query".into())
-                .w_full()
-                .min_w_0()
-                .items_end()
-                .gap(px(12.0))
-                .child(
-                    field("资源类型", self.render_config_resource_types(cx), 250.0)
-                        .flex_none()
-                        .min_w_0(),
-                )
-                .child(
-                    flexible_field(
-                        "资源名称",
-                        Input::new(&self.config_resource_name)
-                            .small()
-                            .disabled(read_disabled),
+        let controls = h_flex()
+            .id("kafka-config-query")
+            .debug_selector(|| "kafka-config-query".into())
+            .w_full()
+            .min_w_0()
+            .gap(px(8.0))
+            .items_center()
+            .when(compact, |row| row.flex_col().items_stretch())
+            .child(
+                v_flex()
+                    .min_w_0()
+                    .flex_1()
+                    .gap(px(3.0))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child("Topic"),
                     )
-                    .min_w_0(),
-                )
-                .child(
-                    ramag_ui::clickable_button("kafka-config-read")
-                        .debug_selector(|| "kafka-config-read".into())
-                        .outline()
-                        .small()
-                        .icon(IconName::Search)
-                        .label(if self.loading_configs {
-                            "读取中"
-                        } else {
-                            "读取配置"
-                        })
-                        .flex_none()
-                        .disabled(read_disabled)
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.load_configs(window, cx);
-                        })),
-                )
-                .into_any_element()
-        };
+                    .child(
+                        ramag_ui::SelectableText::new(
+                            "kafka-config-topic-name",
+                            self.selected_topic.clone().unwrap_or_default(),
+                        )
+                        .w_full()
+                        .text_sm(),
+                    ),
+            )
+            .child(
+                ramag_ui::clickable_button("kafka-config-read")
+                    .debug_selector(|| "kafka-config-read".into())
+                    .outline()
+                    .small()
+                    .icon(IconName::Search)
+                    .label(if self.loading_configs {
+                        "读取中"
+                    } else {
+                        "读取配置"
+                    })
+                    .flex_none()
+                    .when(compact, |button| button.w_full())
+                    .disabled(read_disabled)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.load_configs(window, cx);
+                    })),
+            );
 
         let editor = if let Some(key) = self
             .editing_config_key
@@ -306,7 +314,7 @@ impl KafkaView {
             .border_t_1()
             .border_color(theme.border)
             .child(section_heading(
-                "Kafka 运行配置",
+                "Topic 配置",
                 "配置来源由 Kafka Admin API 返回；只显示当前有效值，敏感值不会回显。",
                 &theme,
             ))
@@ -358,39 +366,6 @@ impl KafkaView {
                     "当前为只读保护；读取配置不会修改 Kafka，写入入口保持禁用。"
                 },
             ))
-    }
-
-    fn render_config_resource_types(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        [
-            KafkaConfigResourceType::Topic,
-            KafkaConfigResourceType::Broker,
-        ]
-        .into_iter()
-        .fold(h_flex().flex_wrap().gap(px(4.0)), |row, resource_type| {
-            let selected = self.config_resource_type == resource_type;
-            row.child(
-                ramag_ui::clickable_button(SharedString::from(format!(
-                    "kafka-config-resource-{}",
-                    resource_type.label().to_lowercase()
-                )))
-                .debug_selector(move || {
-                    format!(
-                        "kafka-config-resource-{}",
-                        resource_type.label().to_lowercase()
-                    )
-                })
-                .small()
-                .disabled(self.config_read_blocked())
-                .label(resource_type.label())
-                .when(selected, |button| button.primary())
-                .when(!selected, |button| button.ghost())
-                .on_click(cx.listener(
-                    move |this, _: &ClickEvent, window, cx| {
-                        this.select_config_resource_type(resource_type, window, cx);
-                    },
-                )),
-            )
-        })
     }
 }
 

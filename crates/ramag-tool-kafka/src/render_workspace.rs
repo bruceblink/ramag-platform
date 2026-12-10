@@ -50,18 +50,6 @@ impl KafkaView {
         {
             self.load_acls(config, window, cx);
         }
-        if section == KafkaSection::Config
-            && self.selected_cluster_id.is_some()
-            && self.config_entries.is_empty()
-            && self.config_resource_name.read(cx).value().trim().is_empty()
-        {
-            set_value(
-                &self.config_resource_name,
-                self.selected_topic.clone().unwrap_or_default(),
-                window,
-                cx,
-            );
-        }
         cx.notify();
     }
 
@@ -275,6 +263,7 @@ impl KafkaView {
             KafkaSection::Overview => self.render_overview(window, cx).into_any_element(),
             KafkaSection::Topics => self.render_topics(window, cx).into_any_element(),
             KafkaSection::Messages => self.render_messages(window, cx).into_any_element(),
+            KafkaSection::TopicConfig => self.render_topic_config(window, cx).into_any_element(),
             KafkaSection::ConsumerGroups => {
                 self.render_consumer_groups(window, cx).into_any_element()
             }

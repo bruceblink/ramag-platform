@@ -37,13 +37,15 @@ impl KafkaView {
     }
 
     pub(super) fn config_scope_matches(&self, cx: &App) -> bool {
-        self.config_snapshot_scope
-            .as_ref()
-            .is_some_and(|(id, kind, name)| {
-                self.selected_cluster_id.as_ref() == Some(id)
-                    && self.config_resource_type == *kind
-                    && value(&self.config_resource_name, cx) == *name
-            })
+        self.topic_config_target_matches(cx)
+            && self
+                .config_snapshot_scope
+                .as_ref()
+                .is_some_and(|(id, kind, name)| {
+                    self.selected_cluster_id.as_ref() == Some(id)
+                        && self.config_resource_type == *kind
+                        && value(&self.config_resource_name, cx) == *name
+                })
     }
 
     pub(super) fn config_write_allowed(&self, key: &str, cx: &App) -> bool {
@@ -70,30 +72,44 @@ impl KafkaView {
         }
     }
 
-    pub(super) fn select_config_resource_type(
-        &mut self,
-        resource_type: KafkaConfigResourceType,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.config_read_blocked() || self.config_resource_type == resource_type {
-            return;
-        }
-        self.invalidate_config_request();
-        self.config_resource_type = resource_type;
-        let resource_name = match resource_type {
-            KafkaConfigResourceType::Topic => self.selected_topic.clone().unwrap_or_default(),
-            KafkaConfigResourceType::Broker => "-1".into(),
-        };
-        set_value(&self.config_resource_name, resource_name, window, cx);
-        set_value(&self.config_value, "", window, cx);
-        self.notice = None;
-        cx.notify();
+    /// Resource configuration is bound to the selected Topic, never a free-form
+    /// cluster-wide administration target. The existing protocol stays intact.
+    pub(super) fn topic_config_target_matches(&self, cx: &App) -> bool {
+        self.config_resource_type == KafkaConfigResourceType::Topic
+            && self.selected_topic.as_ref().is_some_and(|topic| {
+                !topic.is_empty() && value(&self.config_resource_name, cx) == *topic
+            })
     }
 
-    /// 读取指定 Topic 或 Broker 的当前有效配置；读取按钮是唯一触发入口。
+    pub(super) fn open_topic_config(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(topic) = self.selected_topic.clone() else {
+            return;
+        };
+        if self.selected_cluster_id.is_none() {
+            return;
+        }
+        if !self.topic_config_target_matches(cx) {
+            if self.config_read_blocked() {
+                self.notice = Some(("请先完成当前配置操作，再打开 Topic 配置。".into(), true));
+                cx.notify();
+                return;
+            }
+            self.invalidate_config_request();
+            self.config_resource_type = KafkaConfigResourceType::Topic;
+            set_value(&self.config_resource_name, topic, window, cx);
+            set_value(&self.config_value, "", window, cx);
+        }
+        self.navigate_to_section(KafkaSection::TopicConfig, window, cx);
+    }
+
+    /// 读取当前选中 Topic 的有效配置；显式读取或已确认写入后的刷新才触发请求。
     pub(super) fn load_configs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.config_read_blocked() {
+            return;
+        }
+        if !self.topic_config_target_matches(cx) {
+            self.notice = Some(("请先选择 Topic 并打开其配置。".into(), true));
+            cx.notify();
             return;
         }
         let Some(cluster_id) = self.selected_cluster_id.clone() else {

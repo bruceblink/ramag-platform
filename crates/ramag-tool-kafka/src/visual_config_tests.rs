@@ -38,44 +38,48 @@ fn kafka_config_entries_fit_three_window_widths_with_long_values(cx: &mut TestAp
     };
 
     let config_key = "retention.ms".to_owned();
-    kafka_entity.update(visual_cx, |view, cx| {
-        view.clusters = vec![cluster.clone()];
-        view.selected_cluster_id = Some(cluster.id.clone());
-        view.metadata = Some(KafkaClusterMetadata {
-            cluster_id: Some("config-layout-cluster".into()),
-            controller_id: Some(0),
-            brokers: vec![KafkaBroker {
-                id: 0,
-                host: "127.0.0.1".into(),
-                port: 19092,
-                rack: None,
-                version: Some("4.0.0".into()),
-                is_controller: true,
-            }],
-            kafka_version: Some("4.0.0".into()),
+    visual_cx.update(|window, app| {
+        kafka_entity.update(app, |view, cx| {
+            view.clusters = vec![cluster.clone()];
+            view.selected_cluster_id = Some(cluster.id.clone());
+            view.metadata = Some(KafkaClusterMetadata {
+                cluster_id: Some("config-layout-cluster".into()),
+                controller_id: Some(0),
+                brokers: vec![KafkaBroker {
+                    id: 0,
+                    host: "127.0.0.1".into(),
+                    port: 19092,
+                    rack: None,
+                    version: Some("4.0.0".into()),
+                    is_controller: true,
+                }],
+                kafka_version: Some("4.0.0".into()),
+            });
+            view.section = KafkaSection::TopicConfig;
+            view.selected_topic = Some("events".into());
+            crate::set_value(&view.config_resource_name, "events", window, cx);
+            view.loading_clusters = false;
+            view.loading_runtime = false;
+            view.loading_configs = false;
+            view.read_only = KafkaReadOnlyState::ReadWrite;
+            view.config_resource_type = KafkaConfigResourceType::Topic;
+            view.config_snapshot_scope = Some((
+                cluster.id.clone(),
+                KafkaConfigResourceType::Topic,
+                crate::value(&view.config_resource_name, cx),
+            ));
+            view.config_snapshot_current = true;
+            view.selected_config_key = Some(config_key.clone());
+            view.config_entries = vec![KafkaConfigEntry {
+                key: config_key.clone(),
+                value: Some("very-long-kafka-config-value-".repeat(24)),
+                source: KafkaConfigSource::DynamicTopic,
+                is_read_only: false,
+                is_default: false,
+                is_sensitive: false,
+            }];
+            cx.notify();
         });
-        view.section = KafkaSection::Config;
-        view.loading_clusters = false;
-        view.loading_runtime = false;
-        view.loading_configs = false;
-        view.read_only = KafkaReadOnlyState::ReadWrite;
-        view.config_resource_type = KafkaConfigResourceType::Topic;
-        view.config_snapshot_scope = Some((
-            cluster.id.clone(),
-            KafkaConfigResourceType::Topic,
-            crate::value(&view.config_resource_name, cx),
-        ));
-        view.config_snapshot_current = true;
-        view.selected_config_key = Some(config_key.clone());
-        view.config_entries = vec![KafkaConfigEntry {
-            key: config_key.clone(),
-            value: Some("very-long-kafka-config-value-".repeat(24)),
-            source: KafkaConfigSource::DynamicTopic,
-            is_read_only: false,
-            is_default: false,
-            is_sensitive: false,
-        }];
-        cx.notify();
     });
     visual_cx.run_until_parked();
 
@@ -83,7 +87,7 @@ fn kafka_config_entries_fit_three_window_widths_with_long_values(cx: &mut TestAp
         visual_cx.simulate_resize(size(px(width), px(height)));
         visual_cx.run_until_parked();
         for selector in [
-            "kafka-config",
+            "kafka-topic-config",
             "kafka-remote-config",
             "kafka-config-query",
             "kafka-config-list",
@@ -253,14 +257,17 @@ fn kafka_config_snapshot_rejects_stale_confirmation_and_unsaved_connection(
                 view.selected_cluster_id = Some(cluster.id.clone());
                 view.loading_clusters = false;
                 view.loading_runtime = false;
-                view.section = KafkaSection::Config;
+                view.selected_topic = Some("events".into());
                 view.set_form_from_config(&cluster, window, cx);
-                crate::set_value(&view.config_resource_name, "events", window, cx);
+                view.open_topic_config(window, cx);
                 cx.notify();
             })
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("kafka-config-unread").is_some());
+        assert!(cx.debug_bounds("kafka-section-TopicConfig").is_none());
+        assert!(cx.debug_bounds("kafka-config-resource-broker").is_none());
+        assert!(cx.debug_bounds("kafka-config-resource-topic").is_none());
 
         cx.update(|window, app| view.update(app, |view, cx| view.load_configs(window, cx)));
         cx.run_until_parked();
@@ -280,6 +287,21 @@ fn kafka_config_snapshot_rejects_stale_confirmation_and_unsaved_connection(
                 );
                 crate::set_value(&view.config_value, "120000", window, cx);
                 cx.notify();
+            })
+        });
+        // A presentation-only round trip must preserve the current Topic
+        // snapshot and its edit draft, without issuing another Admin read.
+        cx.update(|window, app| {
+            view.update(app, |view, cx| {
+                let request_id = view.config_request_id;
+                view.navigate_to_section(KafkaSection::Topics, window, cx);
+                view.open_topic_config(window, cx);
+                assert_eq!(view.section, KafkaSection::TopicConfig);
+                assert_eq!(view.config_request_id, request_id);
+                assert!(view.config_scope_matches(cx));
+                assert_eq!(view.config_entries.len(), 2);
+                assert_eq!(crate::value(&view.config_value, cx), "120000");
+                assert_eq!(view.editing_config_key.as_deref(), Some("retention.ms"));
             })
         });
         mode.store(1, Ordering::Release);
@@ -318,8 +340,8 @@ fn kafka_config_snapshot_rejects_stale_confirmation_and_unsaved_connection(
         assert!(cx.debug_bounds("ramag-confirm-ok").is_some());
         cx.update(|window, app| {
             view.update(app, |view, cx| {
-                crate::set_value(&view.config_resource_name, "other", window, cx);
-                cx.notify();
+                assert!(view.select_topic("other".into(), window, cx));
+                view.open_topic_config(window, cx);
             })
         });
         cx.run_until_parked();
@@ -329,7 +351,8 @@ fn kafka_config_snapshot_rejects_stale_confirmation_and_unsaved_connection(
 
         cx.update(|window, app| {
             view.update(app, |view, cx| {
-                crate::set_value(&view.config_resource_name, "events", window, cx);
+                assert!(view.select_topic("events".into(), window, cx));
+                view.open_topic_config(window, cx);
                 view.load_configs(window, cx);
             })
         });
