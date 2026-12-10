@@ -137,6 +137,7 @@ enum KafkaSection {
     Overview,
     Topics,
     Messages,
+    TopicConfig,
     ConsumerGroups,
     SchemaRegistry,
     Connect,
@@ -204,7 +205,10 @@ impl KafkaSection {
 
     fn tabs(self) -> Vec<Self> {
         let mut tabs = Self::PRIMARY.to_vec();
-        if !tabs.contains(&self) && !Self::LEGACY.contains(&self) && self != Self::Messages {
+        if !tabs.contains(&self)
+            && !Self::LEGACY.contains(&self)
+            && !matches!(self, Self::Messages | Self::TopicConfig)
+        {
             tabs.insert(0, self);
         }
         tabs
@@ -215,6 +219,7 @@ impl KafkaSection {
             Self::Overview => "集群信息",
             Self::Topics => "Topics",
             Self::Messages => "消息",
+            Self::TopicConfig => "Topic 配置",
             Self::ConsumerGroups => "消费者组",
             Self::SchemaRegistry => "Schema Registry",
             Self::Connect => "Kafka Connect",

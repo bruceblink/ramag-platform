@@ -125,11 +125,12 @@ fn auxiliary_pages_are_contextual_and_retired_pages_have_no_navigation() {
         KafkaSection::Acls,
         KafkaSection::KsqlDb,
         KafkaSection::Messages,
+        KafkaSection::TopicConfig,
     ] {
         assert_eq!(section.tabs(), KafkaSection::PRIMARY);
         assert!(!section.tabs().contains(&section));
+        assert_eq!(section.index(), KafkaSection::Topics.index());
     }
-    assert_eq!(KafkaSection::Messages.index(), KafkaSection::Topics.index());
 }
 
 #[test]

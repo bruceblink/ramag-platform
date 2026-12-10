@@ -340,7 +340,6 @@ impl KafkaView {
                             .child("保存后可在右上角测试连接；未保存的表单也可以直接测试，不会自动写入本机。"),
                     ),
             )
-            .child(self.render_remote_config(window, cx))
     }
 
     pub(super) fn render_protocols(&self, cx: &mut Context<Self>) -> impl IntoElement {

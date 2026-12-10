@@ -314,10 +314,6 @@ fn kafka_workspace_renders_real_data_and_cancel_control(cx: &mut TestAppContext)
             view.topic_create_replication_factor
                 .update(cx, |input, cx| input.set_value("1", window, cx));
             view.section = KafkaSection::Config;
-            view.config_resource_type = KafkaConfigResourceType::Topic;
-            view.config_resource_name.update(cx, |input, cx| {
-                input.set_value("ramag.integration.messages", window, cx)
-            });
             cx.notify();
         });
     });
@@ -327,21 +323,25 @@ fn kafka_workspace_renders_real_data_and_cancel_control(cx: &mut TestAppContext)
     assert!(kafka_entity.read_with(visual_cx, |view, _| {
         view.read_only == KafkaReadOnlyState::ReadWrite
     }));
-    assert!(visual_cx.debug_bounds("kafka-remote-config").is_some());
-    assert!(visual_cx.debug_bounds("kafka-config-query").is_some());
-    // 新增的 Schema Registry 配置使远程配置区进入可滚动内容，先滚到读取控件再验证点击。
-    let config_viewport = visual_cx.debug_bounds("kafka-config");
-    assert!(config_viewport.is_some(), "Kafka 配置页应参与布局");
-    let Some(config_viewport) = config_viewport else {
-        return;
-    };
-    visual_cx.simulate_event(gpui_kit::ScrollEvent {
-        position: config_viewport.center(),
-        delta: gpui_kit::ScrollDelta::Pixels(point(px(0.0), px(-10000.0))),
-        touch_phase: gpui_kit::TouchPhase::Moved,
-        ..Default::default()
+    assert!(visual_cx.debug_bounds("kafka-remote-config").is_none());
+    visual_cx.update(|window, app| {
+        kafka_entity.update(app, |view, cx| {
+            assert!(view.select_topic("ramag.integration.messages".into(), window, cx));
+            view.navigate_to_section(KafkaSection::Topics, window, cx);
+        });
     });
     visual_cx.run_until_parked();
+    click(visual_cx, "kafka-open-topic-config");
+    visual_cx.run_until_parked();
+    assert!(visual_cx.debug_bounds("kafka-topic-config").is_some());
+    assert!(visual_cx.debug_bounds("kafka-remote-config").is_some());
+    assert!(visual_cx.debug_bounds("kafka-config-query").is_some());
+    assert!(visual_cx.debug_bounds("kafka-config").is_none());
+    assert!(kafka_entity.read_with(visual_cx, |view, cx| {
+        view.topic_config_target_matches(cx)
+            && view.config_entries.is_empty()
+            && !view.loading_configs
+    }));
     click(visual_cx, "kafka-config-read");
     visual_cx.run_until_parked();
     assert!(kafka_entity.read_with(visual_cx, |view, _| { view.config_entries.len() == 3 }));
