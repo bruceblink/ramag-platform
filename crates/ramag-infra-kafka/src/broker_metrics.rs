@@ -219,6 +219,14 @@ fn parse_exposition(body: &str) -> std::result::Result<ParsedExposition, String>
         let Some((metric, labels, value, timestamp)) = parse_sample_line(line)? else {
             continue;
         };
+        // Older JMX exporter rules labeled every RequestMetrics mean as
+        // latency, including RequestBytes. Only the end-to-end time has the
+        // requested semantics; keep accepting canonical unlabeled samples.
+        if matches!(field, MetricField::Latency)
+            && label_value(labels, "request_metric").is_some_and(|kind| kind != "TotalTimeMs")
+        {
+            continue;
+        }
         let Some(broker_id_text) = label_value(labels, "broker_id") else {
             return Err(format!("指标 {metric} 缺少 broker_id 标签"));
         };
@@ -493,5 +501,32 @@ mod tests {
             return;
         };
         assert!(error.contains("broker_id"));
+    }
+
+    #[test]
+    fn ignores_legacy_latency_samples_with_non_total_time_dimensions()
+    -> std::result::Result<(), String> {
+        let parsed = parse_exposition(concat!(
+            "ramag_kafka_broker_request_latency_ms{broker_id=\"1\",request=\"Produce\",request_metric=\"RequestBytes\"} 46215.4545\n",
+            "ramag_kafka_broker_request_latency_ms{broker_id=\"1\",request=\"Produce\",request_metric=\"TotalTimeMs\"} 12\n",
+            "ramag_kafka_broker_request_latency_ms{broker_id=\"1\",request=\"Fetch\",request_metric=\"LocalTimeMs\"} 500\n",
+            "ramag_kafka_broker_request_latency_ms{broker_id=\"1\",request=\"Fetch\",request_metric=\"TotalTimeMs\"} 20\n",
+            "ramag_kafka_broker_request_latency_ms{broker_id=\"2\",request_metric=\"RequestBytes\"} 65536\n",
+        ))?;
+        assert_eq!(parsed.brokers.len(), 1);
+        assert_eq!(parsed.brokers[0].broker_id, 1);
+        assert_eq!(parsed.brokers[0].request_latency_ms, Some(20.0));
+        Ok(())
+    }
+
+    #[test]
+    fn wrong_dimension_does_not_create_available_latency() -> std::result::Result<(), String> {
+        let parsed = parse_exposition(concat!(
+            "ramag_kafka_broker_cpu_usage_percent{broker_id=\"1\"} 10\n",
+            "ramag_kafka_broker_request_latency_ms{broker_id=\"1\",request_metric=\"RequestBytes\"} 46215\n",
+        ))?;
+        assert_eq!(parsed.state, KafkaMetricsSnapshotState::Partial);
+        assert_eq!(parsed.brokers[0].request_latency_ms, None);
+        Ok(())
     }
 }
