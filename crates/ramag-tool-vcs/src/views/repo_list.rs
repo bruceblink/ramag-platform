@@ -129,7 +129,7 @@ impl VcsView {
         .max_w(px(CONTENT_MAX_W))
         .id("vcs-repo-list-page-title")
         .debug_selector(|| "vcs-repo-list-page-title".into());
-        let toolbar = ramag_ui::pulse_ui::pulse_home_toolbar(cx)
+        let toolbar = ramag_ui::workbench_toolbar(cx)
             .debug_selector(|| "vcs-repo-list-toolbar".into())
             .child(
                 div()

@@ -58,7 +58,7 @@ impl Render for ConnectionListPanel {
             .id("connection-list-page-title")
             .max_w(px(1080.0))
             .debug_selector(|| "connection-list-page-title".into());
-        let toolbar = ramag_ui::pulse_ui::pulse_home_toolbar(cx)
+        let toolbar = ramag_ui::workbench_toolbar(cx)
             .debug_selector(|| "connection-list-toolbar".into())
             .w_full()
             .flex_none()

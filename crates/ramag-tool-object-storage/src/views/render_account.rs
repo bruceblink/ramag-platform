@@ -66,7 +66,7 @@ impl ObjectStorageView {
         let density = account_row_density(f32::from(window.viewport_size().width));
         let show_manual_count = density == AccountRowDensity::Full;
 
-        let header_inner = ramag_ui::pulse_ui::pulse_home_toolbar(cx)
+        let header_inner = ramag_ui::workbench_toolbar(cx)
             .debug_selector(|| "object-account-toolbar".into())
             .items_center()
             .child(
