@@ -288,7 +288,7 @@ impl MqttView {
             .when(narrow, |actions| {
                 actions.child(self.profile_dialog_button(cx))
             });
-        ramag_ui::pulse_ui::pulse_entry_header(cx)
+        ramag_ui::workbench_header(cx)
             .flex_col()
             .items_stretch()
             .w_full()

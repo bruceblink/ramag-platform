@@ -64,7 +64,7 @@ impl SshView {
             |port| format!("{}:{port}", workspace.profile.host),
         );
         let session_state = workspace.session_state;
-        let workspace_header = ramag_ui::pulse_ui::pulse_entry_header(cx)
+        let workspace_header = ramag_ui::workbench_header(cx)
             .id("ssh-workspace-page-header")
             .debug_selector(|| "ssh-workspace-page-header".into())
             .w_full()

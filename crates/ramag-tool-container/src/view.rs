@@ -1401,7 +1401,7 @@ impl Render for ContainerView {
             )
         };
 
-        let header = ramag_ui::pulse_ui::pulse_entry_header(cx)
+        let header = ramag_ui::workbench_header(cx)
             .flex_col()
             .items_stretch()
             .id("container-header")

@@ -99,7 +99,7 @@ impl Render for ClipboardView {
             .size_full()
             .min_w_0()
             .child(
-                ramag_ui::pulse_ui::pulse_entry_header(cx)
+                ramag_ui::workbench_header(cx)
                     .id("clipboard-view-page-header")
                     .debug_selector(|| "clipboard-view-page-header".into())
                     .w_full()
