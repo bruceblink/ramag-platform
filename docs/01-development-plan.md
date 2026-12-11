@@ -2299,6 +2299,9 @@ Desktop CI 运行 `48699934569` 的源码质量、Windows x64、macOS 和 Linux 
 Schema Registry 公开刷新按钮，Kafka Connect 显示已读取连接器状态。真实窗口截图记录了 Schema Registry 空 Subject 状态和可见资源导航。
 此前服务停止时的真实窗口也显示了“同步失败”诊断和 BrokerTransportFailure，错误状态可见且窗口保持可操作。
 消费者组分页需要带有足量 Offset 数据的窗口回读，本轮未执行该动作，不能据此宣称分页真实窗口验收完成。
+本轮额外启动 Kafka 4.0.0 服务，创建 120 分区的 `ramag.ui.consumer-pagination` 主题，并为
+`ramag.ui.acceptance.group` 提交 120 个分区位点。使用生产 `RdkafkaDriver` 执行
+`docker_kafka_lists_consumer_groups_and_offsets`，1 项通过；该结果证明服务读取路径可返回真实提交位点，仍不替代窗口分页点击和辅助功能树回读。
 
 KRC-4 第一切片（代码、远端检查、真实服务和可选资源页签真实窗口验收已完成，端点移除的真实窗口回归仍待补）：Schema Registry 和 Kafka Connect
 只在保存的非空端点存在时加入资源页签和概览卡片；未配置时仍保留连接表单入口，但不展示对应认证字段，
