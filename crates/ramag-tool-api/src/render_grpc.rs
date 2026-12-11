@@ -129,8 +129,10 @@ fn render_catalog(
         .min_w_0()
         .gap(px(6.0))
         .border_1()
-        .border_color(theme.border)
-        .rounded(px(5.0))
+        .border_color(theme.border.opacity(0.82))
+        .rounded(theme.radius)
+        .bg(theme.secondary)
+        .shadow_sm()
         .p(px(8.0))
         .child(
             h_flex()

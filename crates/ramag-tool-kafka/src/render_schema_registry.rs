@@ -390,8 +390,10 @@ impl KafkaView {
                             .min_h_0()
                             .min_w_0()
                             .border_1()
-                            .border_color(theme.border)
-                            .rounded(px(6.0))
+                            .border_color(theme.border.opacity(0.82))
+                            .rounded(theme.radius)
+                            .bg(theme.secondary)
+                            .shadow_sm()
                             .when(compact, |panel| {
                                 panel.w_full().h(px(list_height)).flex_none()
                             })
