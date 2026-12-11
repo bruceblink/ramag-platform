@@ -2286,15 +2286,21 @@ Offset 重置默认折叠，只读时隐藏；刷新或更换组及退出管理�
 Linux/macOS 的 Kafka 基础设施各 59 项、工作台各 57 项测试通过。修复 macOS 测试 HTTP fixture 接受连接后的阻塞模式，
 不改变生产指标采集。提交前本地全目标编译通过，远端分支已删除。
 
-KRC-3 第二切片（代码与远端检查已完成，真实窗口验收并入 KRC-5）：对消费者组已加载 Offset 快照采用每页 50 条的本地分页，
+KRC-3 第二切片（代码与远端检查及 Kafka 真实窗口基础交互已完成，消费者组分页的真实数据回读仍待补）：对消费者组已加载 Offset 快照采用每页 50 条的本地分页，
 移除只能查看前 500 条的限制。分页不触发 Broker 请求，不改变 Lag 全量汇总或 Offset 重置的完整快照范围；
 更换组、成功刷新或切换连接时回到第一页。保留从任意页的有效已提交位点打开消息上下文。
 此前的本地编译复验已成功（退出码 0），修复了测试整数类型不明确的 E0689；
 按 2026-12-11 新规则，Sprite 保留 Rustfmt 与严格 Clippy，独立编译和回归由 GitHub CI 承担。
 Desktop CI 运行 `48699934569` 的源码质量、Windows x64、macOS 和 Linux x86_64 作业通过；
-本地 Kafka 工作台 61 项测试也通过。分页行为的真实窗口和辅助功能树证据仍待补齐。
+本地 Kafka 工作台 61 项测试也通过。2026-12-12 在 macOS Computer Use 的真实窗口中打开已保存的
+`UI Acceptance Cluster`，连接本地 Kafka 后窗口显示绿色“已连接”状态；辅助功能树公开“概览”“Topics”“消息”“消费者组”、
+“Schema Registry”“Kafka Connect”“ksqlDB”“ACL”“配置”页签。点击 Topics 后辅助功能树公开 Topic 筛选、
+新 Topic 名称、Partition 数量、副本因子和复制名称操作；点击 Schema Registry 和 Kafka Connect 后分别公开筛选输入，
+Schema Registry 公开刷新按钮，Kafka Connect 显示已读取连接器状态。真实窗口截图记录了 Schema Registry 空 Subject 状态和可见资源导航。
+此前服务停止时的真实窗口也显示了“同步失败”诊断和 BrokerTransportFailure，错误状态可见且窗口保持可操作。
+消费者组分页需要带有足量 Offset 数据的窗口回读，本轮未执行该动作，不能据此宣称分页真实窗口验收完成。
 
-KRC-4 第一切片（代码、远端检查和真实服务已完成，真实窗口验收待补）：Schema Registry 和 Kafka Connect
+KRC-4 第一切片（代码、远端检查、真实服务和可选资源页签真实窗口验收已完成，端点移除的真实窗口回归仍待补）：Schema Registry 和 Kafka Connect
 只在保存的非空端点存在时加入资源页签和概览卡片；未配置时仍保留连接表单入口，但不展示对应认证字段，
 只读资源页保持未配置状态和手动刷新入口。切换连接或移除端点时清理对应快照，并将当前页签恢复到 Topics，
 避免继续显示不可用资源。兼容历史空白端点配置，读取逻辑与导航使用同一判断。
@@ -2307,7 +2313,11 @@ KRC-4 第一切片（代码、远端检查和真实服务已完成，真实窗�
 Desktop CI 运行 `48831022164` 的 Source quality、Windows x64、macOS 和 Linux x86_64 作业全部通过。
 本机 Docker 使用 `apache/kafka:4.0.0`、`cp-schema-registry:8.3.1` 和 `apache/kafka:4.0.0` Connect，
 回环端口为 `19092`、`18081` 和 `18083`。真实 Connect 空列表读取和 Schema Registry Subject 两个版本读取各 1 项通过，
-测试完成后删除本轮创建的容器、网络和数据卷。真实窗口交互与辅助功能树证据仍待补齐，未据此宣称 Kafka 整体验收完成。
+测试完成后删除本轮创建的容器、网络和数据卷。2026-12-12 在 macOS Computer Use 的真实窗口中读取已保存的
+Kafka Connect 和 Schema Registry 端点，窗口显示“已连接”，辅助功能树和可见画面均公开对应页签；点击两个页签后分别显示
+筛选输入和只读资源状态。配置页辅助功能树回读了两个非空端点及集群名称，证明保存结果已进入真实窗口。
+随后清空两个端点并执行保存时 macOS 锁屏，Computer Use 返回“需要手动解锁”的系统错误，保存后的页签收起和当前页签恢复 Topics
+因此未完成真实窗口回读。端点移除、快照清理和 Topics 回退仍由 61 项工作台测试覆盖，不能把该测试证据写成真实窗口证据。
 本机 macOS 隔离 `ui-preview kafka light 360 240 --compact-window --smoke` 已完成编译、窗口创建和自动退出检查；
 另在 `kafka dark 1440 850 --smoke` 尺寸完成同样检查。两次检查均未执行点击、键盘、辅助功能树或可见画面核对，
 不能替代真实窗口交互验收。构建保留已有 macOS `__eh_frame`
