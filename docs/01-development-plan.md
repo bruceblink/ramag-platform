@@ -2299,7 +2299,13 @@ KRC-4 第一切片（代码已实现，待远端检查与原生窗口验收）�
 新增可选资源导航、空白端点、概览卡片、连接表单和多窗口布局回归。
 本地验证：`cargo fmt --all -- --check`、`cargo clippy --locked -p ramag-tool-kafka --all-targets -- -D warnings`、
 `cargo test --locked -p ramag-tool-kafka --lib -- --test-threads=1`，工作台 61 项测试全部通过。
-远端三平台检查、真实服务和原生窗口证据仍待补齐，未据此宣称 Kafka 整体验收完成。
+2026-12-12 验收补充：提交 `77bbb5a0` 的 Desktop CI 运行 `48787534350` 曾因
+`crates/ramag-tool-kafka/src/tests.rs` 超过 600 行失败。提交 `a9090c68` 将共享测试夹具移至
+`test_fixtures.rs`，复验 Rustfmt、源码尺寸、日志规范、Kafka 严格 Clippy 和 61 项测试通过。
+Desktop CI 运行 `48831022164` 的 Source quality、Windows x64、macOS 和 Linux x86_64 作业全部通过。
+本机 Docker 使用 `apache/kafka:4.0.0`、`cp-schema-registry:8.3.1` 和 `apache/kafka:4.0.0` Connect，
+回环端口为 `19092`、`18081` 和 `18083`。真实 Connect 空列表读取和 Schema Registry Subject 两个版本读取各 1 项通过，
+测试完成后删除本轮创建的容器、网络和数据卷。真实窗口交互与辅助功能树证据仍待补齐，未据此宣称 Kafka 整体验收完成。
 
 KRC-5 静态审计（2026-12-11）：当前没有可安全独立移除的 Kafka 生产代码切片。
 ACL 仍由工作区分支、读取和状态清理逻辑使用，ksqlDB 仍由查询页、配置重置和回归测试使用，
