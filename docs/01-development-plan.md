@@ -2307,7 +2307,8 @@ Desktop CI 运行 `48831022164` 的 Source quality、Windows x64、macOS 和 Lin
 回环端口为 `19092`、`18081` 和 `18083`。真实 Connect 空列表读取和 Schema Registry Subject 两个版本读取各 1 项通过，
 测试完成后删除本轮创建的容器、网络和数据卷。真实窗口交互与辅助功能树证据仍待补齐，未据此宣称 Kafka 整体验收完成。
 本机 macOS 隔离 `ui-preview kafka light 360 240 --compact-window --smoke` 已完成编译、窗口创建和自动退出检查；
-该检查未执行点击、键盘、辅助功能树或可见画面核对，不能替代真实窗口交互验收。构建保留已有 macOS `__eh_frame`
+另在 `kafka dark 1440 850 --smoke` 尺寸完成同样检查。两次检查均未执行点击、键盘、辅助功能树或可见画面核对，
+不能替代真实窗口交互验收。构建保留已有 macOS `__eh_frame`
 性能提示和 `block` 未来兼容性提示。
 
 KRC-5 静态审计（2026-12-11）：当前没有可安全独立移除的 Kafka 生产代码切片。
