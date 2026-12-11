@@ -2292,6 +2292,15 @@ KRC-3 第二切片（待验收）：对消费者组已加载 Offset 快照采用
 此前的本地编译复验已成功（退出码 0），修复了测试整数类型不明确的 E0689；
 按 2026-12-11 新规则，Sprite 保留 Rustfmt 与严格 Clippy，独立编译和回归由 GitHub CI 承担。
 
+KRC-4 第一切片（代码已实现，待远端检查与原生窗口验收）：Schema Registry 和 Kafka Connect
+只在保存的非空端点存在时加入资源页签和概览卡片；未配置时仍保留连接表单入口，但不展示对应认证字段，
+只读资源页保持未配置状态和手动刷新入口。切换连接或移除端点时清理对应快照，并将当前页签恢复到 Topics，
+避免继续显示不可用资源。兼容历史空白端点配置，读取逻辑与导航使用同一判断。
+新增可选资源导航、空白端点、概览卡片、连接表单和多窗口布局回归。
+本地验证：`cargo fmt --all -- --check`、`cargo clippy --locked -p ramag-tool-kafka --all-targets -- -D warnings`、
+`cargo test --locked -p ramag-tool-kafka --lib -- --test-threads=1`，工作台 61 项测试全部通过。
+远端三平台检查、真实服务和原生窗口证据仍待补齐，未据此宣称 Kafka 整体验收完成。
+
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）
 

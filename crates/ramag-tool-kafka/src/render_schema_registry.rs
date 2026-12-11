@@ -53,7 +53,7 @@ impl KafkaView {
         {
             return;
         }
-        if config.schema_registry.endpoint.is_none() {
+        if !KafkaSection::SchemaRegistry.is_available_for(Some(&config)) {
             self.clear_schema_registry_snapshot();
             self.schema_subjects_loaded = true;
             cx.notify();
@@ -127,9 +127,7 @@ impl KafkaView {
         let theme = cx.theme().clone();
         let compact = kafka_main_content_width(window) < 900.0;
         let config = self.selected_config();
-        let configured = config
-            .as_ref()
-            .is_some_and(|config| config.schema_registry.endpoint.is_some());
+        let configured = KafkaSection::SchemaRegistry.is_available_for(config.as_ref());
         let query = value(&self.schema_subject_search, cx).to_lowercase();
         let visible_indices = matching_schema_subject_indices(&self.schema_subjects, &query);
         let visible_count = visible_indices.len();

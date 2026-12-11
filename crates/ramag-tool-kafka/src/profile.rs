@@ -159,8 +159,9 @@ impl KafkaView {
             .set_offset(gpui_kit::point(px(-99_999.0), px(0.0)));
         self.workspace_tabs_scroll
             .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+        let tabs = self.section.tabs(None);
         self.workspace_tabs_scroll
-            .scroll_to_item(KafkaSection::Config.index());
+            .scroll_to_item(self.section.index_in(&tabs));
         self.security_protocol = KafkaSecurityProtocol::default();
         self.sasl_mechanism = KafkaSaslMechanism::Plain;
         self.read_only = KafkaReadOnlyState::default();
@@ -261,8 +262,9 @@ impl KafkaView {
         self.clear_message_tail(cx);
         self.selected_message = None;
         self.section = KafkaSection::Topics;
+        let tabs = self.section.tabs(Some(&config));
         self.workspace_tabs_scroll
-            .scroll_to_item(KafkaSection::Topics.index());
+            .scroll_to_item(self.section.index_in(&tabs));
         self.set_form_from_config(&config, window, cx);
         self.notice = None;
         self.load_runtime(config, window, cx);
@@ -349,6 +351,8 @@ impl KafkaView {
             saved.read_only = config.read_only;
             saved != config
         });
+        let current_section = self.section;
+        let can_restore_section = current_section.is_available_for(Some(&config));
         let service = self.service.clone();
         let id = config.id.clone();
         let name = config.name.clone();
@@ -382,10 +386,16 @@ impl KafkaView {
                         if connection_changed {
                             // A changed saved connection invalidates all former-cluster results,
                             // including ongoing reads and live message consumption.
-                            let section = this.section;
+                            let section = if can_restore_section {
+                                current_section
+                            } else {
+                                KafkaSection::Topics
+                            };
                             this.select_cluster(id, window, cx);
                             this.section = section;
-                            this.workspace_tabs_scroll.scroll_to_item(section.index());
+                            let tabs = section.tabs(this.selected_config().as_ref());
+                            this.workspace_tabs_scroll
+                                .scroll_to_item(section.index_in(&tabs));
                         }
                         this.clear_schema_registry_snapshot();
                         this.clear_connect_snapshot();

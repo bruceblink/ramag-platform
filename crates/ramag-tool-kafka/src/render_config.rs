@@ -9,6 +9,8 @@ impl KafkaView {
         let theme = cx.theme().clone();
         let sasl = self.security_protocol.uses_sasl();
         let tls = self.security_protocol.uses_tls();
+        let connect_configured = !value(&self.connect_endpoint, cx).is_empty();
+        let schema_registry_configured = !value(&self.schema_registry_endpoint, cx).is_empty();
         let compact = f32::from(window.viewport_size().width) < 1040.0;
         v_flex()
             .id("kafka-config")
@@ -124,20 +126,24 @@ impl KafkaView {
                                         .when(!compact, |field| field.flex_1().min_w_0())
                                         .debug_selector(|| "kafka-connect-endpoint".into()),
                                     )
-                                    .child(
-                                        flexible_field(
-                                            "用户名",
-                                            Input::new(&self.connect_username).small(),
+                                    .when(connect_configured, |row| {
+                                        row.child(
+                                            flexible_field(
+                                                "用户名",
+                                                Input::new(&self.connect_username).small(),
+                                            )
+                                            .when(compact, |field| field.flex_initial().w_full())
+                                            .debug_selector(|| "kafka-connect-username".into()),
                                         )
-                                        .when(compact, |field| field.flex_initial().w_full()),
-                                    )
-                                    .child(
-                                        flexible_field(
-                                            "密码",
-                                            Input::new(&self.connect_password).small(),
+                                        .child(
+                                            flexible_field(
+                                                "密码",
+                                                Input::new(&self.connect_password).small(),
+                                            )
+                                            .when(compact, |field| field.flex_initial().w_full())
+                                            .debug_selector(|| "kafka-connect-password".into()),
                                         )
-                                        .when(compact, |field| field.flex_initial().w_full()),
-                                    ),
+                                    }),
                             ),
                     )
                     .child(
@@ -299,20 +305,28 @@ impl KafkaView {
                                             "kafka-schema-registry-endpoint".into()
                                         }),
                                     )
-                                    .child(
-                                        flexible_field(
-                                            "用户名",
-                                            Input::new(&self.schema_registry_username).small(),
+                                    .when(schema_registry_configured, |row| {
+                                        row.child(
+                                            flexible_field(
+                                                "用户名",
+                                                Input::new(&self.schema_registry_username).small(),
+                                            )
+                                            .when(compact, |field| field.flex_initial().w_full())
+                                            .debug_selector(|| {
+                                                "kafka-schema-registry-username".into()
+                                            }),
                                         )
-                                        .when(compact, |field| field.flex_initial().w_full()),
-                                    )
-                                    .child(
-                                        flexible_field(
-                                            "密码",
-                                            Input::new(&self.schema_registry_password).small(),
+                                        .child(
+                                            flexible_field(
+                                                "密码",
+                                                Input::new(&self.schema_registry_password).small(),
+                                            )
+                                            .when(compact, |field| field.flex_initial().w_full())
+                                            .debug_selector(|| {
+                                                "kafka-schema-registry-password".into()
+                                            }),
                                         )
-                                        .when(compact, |field| field.flex_initial().w_full()),
-                                    ),
+                                    }),
                             ),
                     )
                     .child(

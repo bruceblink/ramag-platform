@@ -100,26 +100,42 @@ fn bootstrap_input_accepts_common_separators_without_fake_values() {
 
 #[test]
 fn sections_prioritize_daily_kafka_resource_workflows() {
-    let primary = [
-        KafkaSection::Topics,
-        KafkaSection::ConsumerGroups,
-        KafkaSection::SchemaRegistry,
-        KafkaSection::Connect,
-    ];
-    assert_eq!(KafkaSection::PRIMARY, primary);
-    for (index, section) in primary.into_iter().enumerate() {
-        assert_eq!(section.tabs(), primary);
-        assert_eq!(section.index(), index);
+    let config = KafkaClusterConfig::new("Kafka", vec!["127.0.0.1:19092".into()]);
+    let required = KafkaSection::REQUIRED.to_vec();
+    assert_eq!(KafkaSection::Topics.tabs(Some(&config)), required);
+    for (index, section) in required.iter().copied().enumerate() {
+        assert_eq!(section.tabs(Some(&config)), required);
+        assert_eq!(section.index_in(&required), index);
     }
 }
 
 #[test]
+fn configured_optional_resources_extend_navigation() {
+    let mut config = KafkaClusterConfig::new("Kafka", vec!["127.0.0.1:19092".into()]);
+    config.schema_registry.endpoint = Some("http://127.0.0.1:8081".into());
+    config.connect.endpoint = Some("http://127.0.0.1:8083".into());
+    let tabs = KafkaSection::Topics.tabs(Some(&config));
+    assert_eq!(
+        tabs,
+        vec![
+            KafkaSection::Topics,
+            KafkaSection::ConsumerGroups,
+            KafkaSection::SchemaRegistry,
+            KafkaSection::Connect,
+        ]
+    );
+    assert_eq!(KafkaSection::SchemaRegistry.index_in(&tabs), 2);
+    assert_eq!(KafkaSection::Connect.index_in(&tabs), 3);
+}
+
+#[test]
 fn auxiliary_pages_are_contextual_and_retired_pages_have_no_navigation() {
+    let required = KafkaSection::REQUIRED.to_vec();
     for section in [KafkaSection::Overview, KafkaSection::Config] {
-        let tabs = section.tabs();
+        let tabs = section.tabs(None);
         assert_eq!(tabs[0], section);
-        assert_eq!(tabs[1..], KafkaSection::PRIMARY);
-        assert_eq!(section.index(), 0);
+        assert_eq!(tabs[1..], required);
+        assert_eq!(section.index_in(&tabs), 0);
     }
     for section in [
         KafkaSection::Acls,
@@ -127,10 +143,35 @@ fn auxiliary_pages_are_contextual_and_retired_pages_have_no_navigation() {
         KafkaSection::Messages,
         KafkaSection::TopicConfig,
     ] {
-        assert_eq!(section.tabs(), KafkaSection::PRIMARY);
-        assert!(!section.tabs().contains(&section));
-        assert_eq!(section.index(), KafkaSection::Topics.index());
+        assert_eq!(section.tabs(None), required);
+        assert!(!section.tabs(None).contains(&section));
+        assert_eq!(
+            section.index_in(&required),
+            KafkaSection::Topics.index_in(&required)
+        );
     }
+}
+
+#[test]
+fn unconfigured_optional_pages_stay_hidden() {
+    let required = KafkaSection::REQUIRED.to_vec();
+    for section in [KafkaSection::SchemaRegistry, KafkaSection::Connect] {
+        let tabs = section.tabs(None);
+        assert_eq!(tabs, required);
+        assert!(!tabs.contains(&section));
+        assert_eq!(section.index_in(&tabs), 0);
+    }
+}
+
+#[test]
+fn blank_optional_endpoints_stay_hidden() {
+    let mut config = KafkaClusterConfig::new("Kafka", vec!["127.0.0.1:19092".into()]);
+    config.schema_registry.endpoint = Some("  ".into());
+    config.connect.endpoint = Some("\n".into());
+    let required = KafkaSection::REQUIRED.to_vec();
+    assert_eq!(KafkaSection::Topics.tabs(Some(&config)), required);
+    assert!(!KafkaSection::SchemaRegistry.is_available_for(Some(&config)));
+    assert!(!KafkaSection::Connect.is_available_for(Some(&config)));
 }
 
 #[test]

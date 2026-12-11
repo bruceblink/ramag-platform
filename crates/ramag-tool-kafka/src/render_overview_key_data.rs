@@ -79,6 +79,8 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let config = self.selected_config();
+        let schema_configured = KafkaSection::SchemaRegistry.is_available_for(config.as_ref());
+        let connect_configured = KafkaSection::Connect.is_available_for(config.as_ref());
         let (topic_value, topic_detail, topic_status, topic_label) = if self.loading_runtime {
             (
                 "读取中".to_owned(),
@@ -274,30 +276,34 @@ impl KafkaView {
                         )
                         .debug_selector(|| "kafka-overview-key-data-consumer-groups".into()),
                     )
-                    .child(
-                        Self::render_key_data_card(
-                            KafkaSection::SchemaRegistry,
-                            schema_value,
-                            schema_detail,
-                            schema_status,
-                            schema_label,
-                            theme,
-                            cx,
+                    .when(schema_configured, |grid| {
+                        grid.child(
+                            Self::render_key_data_card(
+                                KafkaSection::SchemaRegistry,
+                                schema_value,
+                                schema_detail,
+                                schema_status,
+                                schema_label,
+                                theme,
+                                cx,
+                            )
+                            .debug_selector(|| "kafka-overview-key-data-schema".into()),
                         )
-                        .debug_selector(|| "kafka-overview-key-data-schema".into()),
-                    )
-                    .child(
-                        Self::render_key_data_card(
-                            KafkaSection::Connect,
-                            connect_value,
-                            connect_detail,
-                            connect_status,
-                            connect_label,
-                            theme,
-                            cx,
+                    })
+                    .when(connect_configured, |grid| {
+                        grid.child(
+                            Self::render_key_data_card(
+                                KafkaSection::Connect,
+                                connect_value,
+                                connect_detail,
+                                connect_status,
+                                connect_label,
+                                theme,
+                                cx,
+                            )
+                            .debug_selector(|| "kafka-overview-key-data-connect".into()),
                         )
-                        .debug_selector(|| "kafka-overview-key-data-connect".into()),
-                    ),
+                    }),
             )
     }
 }

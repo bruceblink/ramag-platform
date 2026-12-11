@@ -10,9 +10,21 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let saved_config = self.selected_config();
+        let section = if !section.is_available_for(saved_config.as_ref())
+            && matches!(
+                section,
+                KafkaSection::SchemaRegistry | KafkaSection::Connect
+            ) {
+            KafkaSection::Topics
+        } else {
+            section
+        };
         let previous = self.section;
         self.section = section;
-        self.workspace_tabs_scroll.scroll_to_item(section.index());
+        let tabs = section.tabs(saved_config.as_ref());
+        self.workspace_tabs_scroll
+            .scroll_to_item(section.index_in(&tabs));
         if previous == KafkaSection::Overview && section != KafkaSection::Overview {
             self.invalidate_metrics_refresh();
         }
@@ -122,14 +134,16 @@ impl KafkaView {
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let compact = kafka_main_content_width(window) < 700.0;
+        let saved_config = self.selected_config();
         let sections = if self.selected_cluster_id.is_none() && self.section == KafkaSection::Config
         {
             // A new connection has no resources to browse yet. Do not
             // squeeze unrelated tabs into the short connection form.
             vec![KafkaSection::Config]
         } else {
-            self.section.tabs()
+            self.section.tabs(saved_config.as_ref())
         };
+        let selected_index = self.section.index_in(&sections);
         let tabs = TabBar::new("kafka-workspace-tabs-scroll")
             .underline()
             .menu(true)
@@ -137,7 +151,7 @@ impl KafkaView {
             .min_w_0()
             .when(compact, |tabs| tabs.w_full())
             .when(!compact, |tabs| tabs.flex_1())
-            .selected_index(self.section.index())
+            .selected_index(selected_index)
             .children(sections.iter().copied().map(|section| {
                 Tab::new()
                     .label(section.label())

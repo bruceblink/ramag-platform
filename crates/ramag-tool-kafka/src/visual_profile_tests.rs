@@ -60,7 +60,9 @@ fn kafka_cluster_load_failure_has_retry_path(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn kafka_welcome_action_stays_reachable_in_a_short_compact_window(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
-    let cluster = KafkaClusterConfig::new("Compact Kafka", vec!["127.0.0.1:19092".into()]);
+    let mut cluster = KafkaClusterConfig::new("Compact Kafka", vec!["127.0.0.1:19092".into()]);
+    cluster.schema_registry.endpoint = Some("http://127.0.0.1:18081".into());
+    cluster.connect.endpoint = Some("http://127.0.0.1:18083".into());
     let service = Arc::new(KafkaService::new(
         Arc::new(FakeKafkaDriver),
         Arc::new(FakeStorage {
@@ -107,6 +109,13 @@ fn kafka_welcome_action_stays_reachable_in_a_short_compact_window(cx: &mut TestA
     super::click(visual_cx, "kafka-welcome-add");
     visual_cx.run_until_parked();
     assert!(visual_cx.debug_bounds("kafka-config").is_some());
+    assert!(
+        visual_cx.debug_bounds("kafka-connect-username").is_none()
+            && visual_cx
+                .debug_bounds("kafka-schema-registry-username")
+                .is_none(),
+        "未填写可选资源地址时不应显示认证字段"
+    );
 
     let main = visual_cx.debug_bounds("kafka-main");
     let workspace = visual_cx.debug_bounds("kafka-workspace-tabs");
@@ -190,6 +199,13 @@ fn kafka_welcome_action_stays_reachable_in_a_short_compact_window(cx: &mut TestA
     super::click(visual_cx, "kafka-open-connection-settings");
     visual_cx.run_until_parked();
     assert!(visual_cx.debug_bounds("kafka-config").is_some());
+    assert!(
+        visual_cx.debug_bounds("kafka-connect-username").is_some()
+            && visual_cx
+                .debug_bounds("kafka-schema-registry-username")
+                .is_some(),
+        "已配置可选资源地址时应显示认证字段"
+    );
     assert!(visual_cx.debug_bounds("kafka-ksqldb-config").is_none());
 
     visual_cx.simulate_resize(size(px(1024.0), px(720.0)));

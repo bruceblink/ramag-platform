@@ -213,7 +213,9 @@ fn kafka_workbench_preserves_saved_context_and_serializes_remote_writes(cx: &mut
 #[gpui_kit::test]
 fn kafka_workbench_all_sections_share_responsive_shell(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
-    let cluster = KafkaClusterConfig::new("Workbench Kafka", vec!["127.0.0.1:19092".into()]);
+    let mut cluster = KafkaClusterConfig::new("Workbench Kafka", vec!["127.0.0.1:19092".into()]);
+    cluster.schema_registry.endpoint = Some("http://127.0.0.1:18081".into());
+    cluster.connect.endpoint = Some("http://127.0.0.1:18083".into());
     let service = Arc::new(
         KafkaService::new(
             Arc::new(FakeKafkaDriver),

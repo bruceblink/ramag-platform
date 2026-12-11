@@ -191,23 +191,37 @@ impl KafkaRangeMode {
 }
 
 impl KafkaSection {
-    // Resource workflows form the primary navigation. Keep the legacy
-    // panels available for their existing regression coverage during the
-    // staged product contraction, but do not offer navigation to them.
-    const PRIMARY: [Self; 4] = [
-        Self::Topics,
-        Self::ConsumerGroups,
-        Self::SchemaRegistry,
-        Self::Connect,
-    ];
+    // Resource workflows form the primary navigation. Optional HTTP
+    // resources are added only when their saved endpoint is configured.
+    const REQUIRED: [Self; 2] = [Self::Topics, Self::ConsumerGroups];
 
     const LEGACY: [Self; 2] = [Self::Acls, Self::KsqlDb];
 
-    fn tabs(self) -> Vec<Self> {
-        let mut tabs = Self::PRIMARY.to_vec();
+    fn tabs(self, config: Option<&KafkaClusterConfig>) -> Vec<Self> {
+        let mut tabs = Self::REQUIRED.to_vec();
+        if config.is_some_and(|config| {
+            config
+                .schema_registry
+                .endpoint
+                .as_deref()
+                .is_some_and(|endpoint| !endpoint.trim().is_empty())
+        }) {
+            tabs.push(Self::SchemaRegistry);
+        }
+        if config.is_some_and(|config| {
+            config
+                .connect
+                .endpoint
+                .as_deref()
+                .is_some_and(|endpoint| !endpoint.trim().is_empty())
+        }) {
+            tabs.push(Self::Connect);
+        }
+        let optional = matches!(self, Self::SchemaRegistry | Self::Connect);
         if !tabs.contains(&self)
             && !Self::LEGACY.contains(&self)
             && !matches!(self, Self::Messages | Self::TopicConfig)
+            && (!optional || config.is_some_and(|config| self.is_available_for(Some(config))))
         {
             tabs.insert(0, self);
         }
@@ -229,11 +243,30 @@ impl KafkaSection {
         }
     }
 
-    fn index(self) -> usize {
-        Self::PRIMARY
-            .iter()
+    fn index_in(self, tabs: &[Self]) -> usize {
+        tabs.iter()
             .position(|section| *section == self)
             .unwrap_or(0)
+    }
+
+    fn is_available_for(self, config: Option<&KafkaClusterConfig>) -> bool {
+        match self {
+            Self::SchemaRegistry => config.is_some_and(|config| {
+                config
+                    .schema_registry
+                    .endpoint
+                    .as_deref()
+                    .is_some_and(|endpoint| !endpoint.trim().is_empty())
+            }),
+            Self::Connect => config.is_some_and(|config| {
+                config
+                    .connect
+                    .endpoint
+                    .as_deref()
+                    .is_some_and(|endpoint| !endpoint.trim().is_empty())
+            }),
+            _ => true,
+        }
     }
 }
 

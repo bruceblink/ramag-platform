@@ -57,7 +57,7 @@ impl KafkaView {
         {
             return;
         }
-        if config.connect.endpoint.is_none() {
+        if !KafkaSection::Connect.is_available_for(Some(&config)) {
             self.clear_connect_snapshot();
             self.connectors_loaded = true;
             cx.notify();
@@ -133,9 +133,7 @@ impl KafkaView {
         let theme = cx.theme().clone();
         let compact = kafka_main_content_width(window) < 900.0;
         let config = self.selected_config();
-        let configured = config
-            .as_ref()
-            .is_some_and(|config| config.connect.endpoint.is_some());
+        let configured = KafkaSection::Connect.is_available_for(config.as_ref());
         let query = value(&self.connect_search, cx);
         let visible_indices = matching_connectors(&self.connect_connectors, &query);
         let visible_count = visible_indices.len();
