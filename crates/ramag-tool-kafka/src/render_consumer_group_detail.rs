@@ -1,6 +1,6 @@
 use super::render_consumer_group_helpers::{
-    consumer_member_row, consumer_offset_row, empty_group_message, group_metric,
-    observed_group_topic_summary, summarize_lag,
+    consumer_member_row, consumer_offset_page, consumer_offset_row, empty_group_message,
+    group_metric, observed_group_topic_summary, summarize_lag,
 };
 use super::*;
 
@@ -12,6 +12,8 @@ impl KafkaView {
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let offset_count = group.offsets.len();
+        let (offset_page, offset_pages, offset_range) =
+            consumer_offset_page(offset_count, self.consumer_group_offset_page_index);
         let assignment_count = group
             .members
             .iter()
@@ -55,7 +57,7 @@ impl KafkaView {
             .border_1()
             .border_color(theme.border)
             .rounded(px(6.0));
-        for offset in group.offsets.iter().take(MAX_VISIBLE_GROUP_OFFSETS) {
+        for offset in &group.offsets[offset_range.clone()] {
             let browse_action = offset
                 .committed_offset
                 .filter(|value| *value >= 0 && offset.partition >= 0)
@@ -90,18 +92,6 @@ impl KafkaView {
         }
         if group.offsets.is_empty() {
             offset_rows = offset_rows.child(empty_group_message("当前没有已提交 Offset", &theme));
-        } else if group.offsets.len() > MAX_VISIBLE_GROUP_OFFSETS {
-            offset_rows = offset_rows.child(
-                div()
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .text_xs()
-                    .text_color(theme.warning)
-                    .child(format!(
-                        "仅展示前 {} / {} 条 Offset；Lag 汇总基于全部已读取条目",
-                        MAX_VISIBLE_GROUP_OFFSETS, offset_count
-                    )),
-            );
         }
         let header = h_flex()
             .id("kafka-consumer-group-detail-header")
@@ -282,6 +272,15 @@ impl KafkaView {
                         }),
                 )
             })
+            .when(offset_pages > 1, |panel| {
+                panel.child(self.render_consumer_offset_pagination(
+                    offset_page,
+                    offset_pages,
+                    offset_range.clone(),
+                    offset_count,
+                    cx,
+                ))
+            })
             .child(offset_rows)
             .child(section_heading(
                 "成员与分配",
@@ -322,6 +321,60 @@ impl KafkaView {
                                     .mode(ScrollbarMode::Always),
                             ),
                     ),
+            )
+    }
+
+    fn render_consumer_offset_pagination(
+        &self,
+        page: usize,
+        pages: usize,
+        range: Range<usize>,
+        total: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let previous = page.saturating_sub(1);
+        let next = page.saturating_add(1);
+        ramag_ui::responsive_toolbar()
+            .id("kafka-consumer-offset-pagination")
+            .debug_selector(|| "kafka-consumer-offset-pagination".into())
+            .flex_none()
+            .child(
+                ramag_ui::clickable_button("kafka-consumer-offset-previous")
+                    .debug_selector(|| "kafka-consumer-offset-previous".into())
+                    .ghost()
+                    .small()
+                    .icon(IconName::ChevronLeft)
+                    .tooltip("上一页 Offset")
+                    .disabled(page == 0)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.set_consumer_group_offset_page(previous, cx);
+                    })),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(format!(
+                        "第 {} / {} 页 · {}–{} / {} 条",
+                        page + 1,
+                        pages,
+                        range.start + 1,
+                        range.end,
+                        total
+                    )),
+            )
+            .child(
+                ramag_ui::clickable_button("kafka-consumer-offset-next")
+                    .debug_selector(|| "kafka-consumer-offset-next".into())
+                    .ghost()
+                    .small()
+                    .icon(IconName::ChevronRight)
+                    .tooltip("下一页 Offset")
+                    .disabled(next >= pages)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.set_consumer_group_offset_page(next, cx);
+                    })),
             )
     }
 }

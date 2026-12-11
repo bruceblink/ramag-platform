@@ -271,13 +271,22 @@ fn kafka_consumer_group_offset_browse_preserves_message_context(cx: &mut TestApp
         state: Some("Stable".into()),
         protocol: Some("range".into()),
         members: Vec::new(),
-        offsets: vec![KafkaConsumerGroupOffset {
-            topic: "events".into(),
-            partition: 2,
-            committed_offset: Some(18),
-            end_offset: Some(24),
-            lag: Some(6),
-        }],
+        offsets: (0..crate::CONSUMER_GROUP_OFFSET_PAGE_SIZE)
+            .map(|index| KafkaConsumerGroupOffset {
+                topic: format!("earlier-{index}"),
+                partition: 0,
+                committed_offset: Some(1),
+                end_offset: Some(1),
+                lag: Some(0),
+            })
+            .chain([KafkaConsumerGroupOffset {
+                topic: "events".into(),
+                partition: 2,
+                committed_offset: Some(18),
+                end_offset: Some(24),
+                lag: Some(6),
+            }])
+            .collect(),
     };
     let mut kafka_entity = None;
     let (_, visual_cx) = cx.add_window_view(|window, cx| {
@@ -306,6 +315,33 @@ fn kafka_consumer_group_offset_browse_preserves_message_context(cx: &mut TestApp
         cx.notify();
     });
     visual_cx.simulate_resize(size(px(1200.0), px(800.0)));
+    visual_cx.run_until_parked();
+
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-browse-events-2-18")
+            .is_none()
+    );
+    let group_request = kafka_entity.read_with(visual_cx, |view, _| view.consumer_group_request_id);
+    click(visual_cx, "kafka-consumer-offset-next");
+    visual_cx.run_until_parked();
+    assert!(kafka_entity.read_with(visual_cx, |view, _| {
+        view.consumer_group_offset_page_index == 1
+            && view.consumer_group_request_id == group_request
+    }));
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-browse-earlier-0-0-1")
+            .is_none()
+    );
+    click(visual_cx, "kafka-consumer-offset-previous");
+    visual_cx.run_until_parked();
+    assert!(
+        visual_cx
+            .debug_bounds("kafka-consumer-group-browse-events-2-18")
+            .is_none()
+    );
+    click(visual_cx, "kafka-consumer-offset-next");
     visual_cx.run_until_parked();
 
     let viewport = visual_cx.debug_bounds("kafka-consumer-group-detail-scroll");
