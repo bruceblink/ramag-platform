@@ -3,6 +3,17 @@ use super::*;
 const MAX_VISIBLE_GROUP_ASSIGNMENTS: usize = 200;
 const MAX_VISIBLE_OBSERVED_TOPICS: usize = 8;
 
+/// Clamp a requested page to the loaded snapshot and bound rendered rows.
+pub(super) fn consumer_offset_page(total: usize, requested: usize) -> (usize, usize, Range<usize>) {
+    let pages = total.div_ceil(CONSUMER_GROUP_OFFSET_PAGE_SIZE);
+    let page = requested.min(pages.saturating_sub(1));
+    let start = page.saturating_mul(CONSUMER_GROUP_OFFSET_PAGE_SIZE);
+    let end = start
+        .saturating_add(CONSUMER_GROUP_OFFSET_PAGE_SIZE)
+        .min(total);
+    (page, pages, start..end)
+}
+
 /// A group snapshot contains assignments and offset records, not a complete
 /// subscription declaration. Deduplicate both sources without claiming that
 /// an offset from a formerly assigned Topic is a current subscription.
@@ -256,6 +267,23 @@ pub(super) fn summarize_lag(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offset_pages_cover_snapshot_without_skips_or_out_of_range_rows() {
+        let size = CONSUMER_GROUP_OFFSET_PAGE_SIZE;
+        assert_eq!(consumer_offset_page(0, usize::MAX), (0, 0, 0..0));
+        assert_eq!(consumer_offset_page(size, 1), (0, 1, 0..size));
+        let total = 501_usize;
+        let pages = total.div_ceil(size);
+        let indices: Vec<_> = (0..pages)
+            .flat_map(|page| consumer_offset_page(total, page).2)
+            .collect();
+        assert_eq!(indices, (0..total).collect::<Vec<_>>());
+        assert_eq!(
+            consumer_offset_page(total, usize::MAX),
+            (pages - 1, pages, (pages - 1) * size..total)
+        );
+    }
 
     #[test]
     fn observed_topics_deduplicate_assignments_and_offsets_without_inferring_subscriptions() {

@@ -2252,11 +2252,17 @@ Linux/macOS Kafka 模块各 56 项通过、0 失败、0 忽略。首轮测试目
 执行 `cargo clippy --locked -p ramag-tool-kafka --all-targets -- -D warnings`，退出码为 0；
 本地与合并主线文件树一致，远端开发分支已删除。
 
-用户于 2026-12-10 明确调整执行分工：本地必须在提交和推送前通过格式、源码规范及受影响 crate 的全目标编译检查
-（包含测试目标）；跨 crate 接口变更扩大至受影响的生产者和消费者，必要时使用 `cargo check-all`。
-编译失败、超时或证据缺失时禁止提交和推送代码。完整严格 Clippy、回归测试与三平台 Desktop CI 由 GitHub 执行，
-通过现有质量门禁后执行 Rebase 合并及远端分支清理；不再以本地重复全量测试作为前置条件。
-此执行分工不降低任何 CI、真实服务或原生窗口验收标准。
+2026-12-10 的历史执行分工曾要求本地全目标编译通过后提交。
+2026-12-11 用户明确取消 Sprite 独立编译与测试前置门禁，并保留本地 Rustfmt 与 Clippy 门禁，现行分工以本节为准：
+Sprite 负责源码编辑、静态差异审查、格式及源码规范检查、严格 Clippy、提交与推送。
+提交代码前执行 `cargo fmt-check` 和受影响 crate 的 `cargo clippy --locked -p <crate> --all-targets -- -D warnings`；
+跨 crate 公共接口变更覆盖相关生产者与消费者，必要时执行 `cargo clippy-all`。
+Clippy 本身包含类型检查，不再重复执行独立的 `cargo check`、`cargo build` 或 `cargo test`。
+本地格式或 Clippy 未通过时不得提交推送。GitHub Desktop CI 负责三平台完整编译、严格 Clippy 与全部回归测试；
+保留现有 `cargo clippy-all` 和 `cargo test-all`，不新增重复编译步骤。每个代码 PR 必须核对最新提交的源码及三平台门禁均成功后
+才允许 Rebase 合并，再清理已合并分支；CI 失败须修复并复验，不得绕过门禁。纯文档更新不触发代码 CI。
+此变更只调整执行地点和提交前置条件，不降低 CI、真实服务或原生窗口验收标准；
+KRC-5 所需原生构建产物由适用的 GitHub CI 构建取得，真实窗口交互证据仍需独立验收。
 
 KRC-2 补充修复：历史读取与实时消费独立取消，共享资源上下文变更仍统一清理；
 [PR #33](https://github.com/bruceblink/ramag-platform/pull/33) 经 Rebase 合并至 `e11685b3214fb202b3b2d89543b9ed2de5de2220`，
@@ -2269,13 +2275,23 @@ Linux 原生预览重建也受到存储 I/O 等待影响。旧预览、Headless 
 执行顺序调整：KRC-3、KRC-4 按代码质量门禁继续开发；未完成的 KRC-2 原生窗口证据并入 KRC-5 的整体验收，
 作为明确的未关闭验收项保留，不降低验收标准，不宣告整体原生验收通过。
 
-本地执行分工进一步明确：优先使用 `cargo check --locked -p ramag-tool-kafka --all-targets` 确保代码及测试目标编译；
-不强制本地执行 Clippy 和测试，完整检查与回归由 GitHub Desktop CI 执行。
 
-KRC-3 第一切片（待 CI 验收）：默认突出状态、成员、已观测 Topic 和 Lag；
+
+KRC-3 第一切片（已验收合并）：默认突出状态、成员、已观测 Topic 和 Lag；
 Topic 摘要根据成员分配及位点快照去重，不将历史位点或未提交记录误称为完整当前订阅。
 Offset 重置默认折叠，只读时隐藏；刷新或更换组及退出管理模式后收起，保留原有授权、快照新鲜度和明确确认保护。
 本切片不新增远程管理操作，不修改协议适配或其他模块。
+[PR #34](https://github.com/bruceblink/ramag-platform/pull/34) 经 Rebase 合并至 `783f8c8d9942a6de8ab22df63984f309162cde69`；
+[Desktop CI #48561015163](https://github.com/bruceblink/ramag-platform/actions/runs/48561015163) 源码及三平台门禁通过，
+Linux/macOS 的 Kafka 基础设施各 59 项、工作台各 57 项测试通过。修复 macOS 测试 HTTP fixture 接受连接后的阻塞模式，
+不改变生产指标采集。提交前本地全目标编译通过，远端分支已删除。
+
+KRC-3 第二切片（待验收）：对消费者组已加载 Offset 快照采用每页 50 条的本地分页，
+移除只能查看前 500 条的限制。分页不触发 Broker 请求，不改变 Lag 全量汇总或 Offset 重置的完整快照范围；
+更换组、成功刷新或切换连接时回到第一页。保留从任意页的有效已提交位点打开消息上下文。
+此前的本地编译复验已成功（退出码 0），修复了测试整数类型不明确的 E0689；
+按 2026-12-11 新规则，Sprite 保留 Rustfmt 与严格 Clippy，独立编译和回归由 GitHub CI 承担。
+
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）
 

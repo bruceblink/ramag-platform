@@ -62,6 +62,9 @@ impl KafkaView {
                         });
                         let count = groups.len();
                         this.consumer_groups = groups;
+                        this.consumer_group_offset_page_index = 0;
+                        this.consumer_group_detail_scroll
+                            .set_offset(gpui_kit::point(px(0.0), px(0.0)));
                         let selected = selected.or_else(|| {
                             this.consumer_groups
                                 .first()
@@ -99,6 +102,7 @@ impl KafkaView {
         self.consumer_group_request_id = self.consumer_group_request_id.wrapping_add(1);
         self.loading_consumer_groups = false;
         self.consumer_group_reset_expanded = false;
+        self.consumer_group_offset_page_index = 0;
         if let Some(cancelled) = self.consumer_group_cancelled.take() {
             cancelled.store(true, Ordering::Release);
         }
@@ -126,10 +130,34 @@ impl KafkaView {
         {
             if self.selected_consumer_group.as_ref() != Some(&group_id) {
                 self.consumer_group_reset_expanded = false;
+                self.consumer_group_offset_page_index = 0;
                 self.consumer_group_detail_scroll
                     .set_offset(gpui_kit::point(px(0.0), px(0.0)));
             }
             self.selected_consumer_group = Some(group_id);
+            cx.notify();
+        }
+    }
+
+    /// Navigate only the selected group's loaded snapshot; never fetch or commit offsets.
+    pub(super) fn set_consumer_group_offset_page(
+        &mut self,
+        page_index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group) = self
+            .consumer_groups
+            .iter()
+            .find(|group| self.selected_consumer_group.as_ref() == Some(&group.group_id))
+        else {
+            return;
+        };
+        let (page, _, _) = super::render_consumer_group_helpers::consumer_offset_page(
+            group.offsets.len(),
+            page_index,
+        );
+        if self.consumer_group_offset_page_index != page {
+            self.consumer_group_offset_page_index = page;
             cx.notify();
         }
     }

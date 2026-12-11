@@ -73,7 +73,7 @@ const MESSAGE_TAIL_RESULTS_HEIGHT: f32 = 260.0;
 const KAFKA_SIDEBAR_WIDTH: f32 = 260.0;
 const KAFKA_TOPIC_SCROLLBAR_WIDTH: f32 = 16.0;
 const KAFKA_SCHEMA_SUBJECT_SCROLLBAR_WIDTH: f32 = 16.0;
-const MAX_VISIBLE_GROUP_OFFSETS: usize = 500;
+const CONSUMER_GROUP_OFFSET_PAGE_SIZE: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum KafkaTailStartMode {
@@ -257,6 +257,7 @@ pub struct KafkaView {
     consumer_groups_loaded: bool,
     selected_consumer_group: Option<String>,
     consumer_group_reset_expanded: bool,
+    consumer_group_offset_page_index: usize,
     consumer_group_error: Option<String>,
     schema_subjects: Vec<KafkaSchemaRegistrySubject>,
     schema_subject_search: Entity<InputState>,
