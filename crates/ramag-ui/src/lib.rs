@@ -41,6 +41,7 @@ mod tool_surface_manager;
 mod tool_visibility;
 pub mod transfer_ui;
 pub mod workbench;
+pub mod workbench_components;
 
 /// 插件目录源 URL 的偏好键；只保存用户主动确认成功获取的地址。
 pub const PLUGIN_CATALOG_SOURCE_URL_PREF_KEY: &str = "plugin_catalog_source_url";
@@ -123,6 +124,10 @@ pub use workbench::{
     WORKBENCH_COMPACT_BREAKPOINT, WORKBENCH_DENSE_ROW_HEIGHT, WORKBENCH_NAV_DEFAULT_WIDTH,
     WORKBENCH_NAV_MAX_WIDTH, WORKBENCH_NAV_MIN_WIDTH, WORKBENCH_STATUS_HEIGHT,
     WORKBENCH_TAB_HEIGHT, WORKBENCH_TOOLBAR_HEIGHT, initial_navigation_width, is_compact_workbench,
+};
+pub use workbench_components::{
+    workbench_header, workbench_panel, workbench_section_heading,
+    workbench_section_heading_with_theme, workbench_toolbar,
 };
 
 pub const FEEDBACK_ISSUE_URL: &str = "https://github.com/bruceblink/ramag-platform/issues/new";

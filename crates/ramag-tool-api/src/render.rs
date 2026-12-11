@@ -151,13 +151,7 @@ pub(super) fn render(
         .when(compact && !view.collection_dialog_open, |root| {
             root.children(render_workspace_load_status(view, cx, &theme))
         })
-        .child(
-            content
-                .border_1()
-                .border_color(theme.border)
-                .rounded(theme.radius)
-                .p(px(API_WORKBENCH_INSET)),
-        )
+        .child(ramag_ui::workbench_panel(cx).p_0().child(content))
         .into_any_element()
 }
 
@@ -371,7 +365,8 @@ fn render_request_workbench(
         ApiProtocol::Http => render_http_editor(view, cx, theme),
         ApiProtocol::Grpc => render_grpc::render_editor(view, cx, theme),
     };
-    let request_pane = request_pane_render::render(view, window, request_editor, theme, compact);
+    let request_pane =
+        request_pane_render::render(view, window, request_editor, theme, cx, compact);
     if compact {
         return request_pane;
     }

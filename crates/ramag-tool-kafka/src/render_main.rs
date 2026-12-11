@@ -45,7 +45,7 @@ impl KafkaView {
             .min_h_0()
             .bg(theme.background)
             .child(
-                ramag_ui::pulse_ui::pulse_entry_header(cx)
+                ramag_ui::workbench_header(cx)
                     .debug_selector(|| "kafka-header".into())
                     .min_h(px(58.0))
                     .flex_none()

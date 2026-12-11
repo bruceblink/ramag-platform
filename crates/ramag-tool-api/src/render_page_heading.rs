@@ -92,16 +92,11 @@ pub(super) fn render_request_heading(
         ApiProtocol::Http => "HTTP",
         ApiProtocol::Grpc => "gRPC",
     };
-    h_flex()
+    ramag_ui::workbench_header(cx)
         .id("api-page-heading")
         .debug_selector(|| "api-page-heading".into())
-        .w_full()
-        .min_w_0()
-        .flex_none()
-        .flex_wrap()
         .items_center()
         .justify_between()
-        .gap(px(12.0))
         .child(
             v_flex()
                 .id("api-page-title")

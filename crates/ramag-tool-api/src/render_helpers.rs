@@ -8,17 +8,14 @@ use ramag_ui::pulse_ui::{PulseStatus, pulse_status_notice_with_label};
 pub(super) fn render_inline_notice(
     view: &ApiView,
     cx: &App,
-    theme: &gpui_kit::component::Theme,
+    _theme: &gpui_kit::component::Theme,
 ) -> Option<gpui_kit::AnyElement> {
     let (message, is_error) = view.notice.as_ref()?;
     Some(if *is_error {
         pulse_status_notice_with_label(PulseStatus::Failed, "失败", message.clone(), cx)
             .into_any_element()
     } else {
-        div()
-            .text_xs()
-            .text_color(theme.muted_foreground)
-            .child(message.clone())
+        pulse_status_notice_with_label(PulseStatus::Current, "完成", message.clone(), cx)
             .into_any_element()
     })
 }
@@ -44,7 +41,7 @@ pub(super) fn render_request_toolbar(
     view: &mut ApiView,
     window: &Window,
     cx: &mut Context<ApiView>,
-    theme: &gpui_kit::component::Theme,
+    _theme: &gpui_kit::component::Theme,
 ) -> gpui_kit::AnyElement {
     let send = ramag_ui::clickable_button("api-send")
         .debug_selector(|| "api-send".into())
@@ -77,17 +74,12 @@ pub(super) fn render_request_toolbar(
         .disabled(!view.loading && !view.grpc_discovering)
         .ghost()
         .on_click(cx.listener(|view, _: &ClickEvent, _, cx| view.cancel(cx)));
-    v_flex()
+    ramag_ui::workbench_toolbar(cx)
         .id("api-request-toolbar")
         .debug_selector(|| "api-request-toolbar".into())
-        .w_full()
-        .min_w_0()
-        .flex_none()
-        .gap(px(4.0))
-        .px(px(12.0))
-        .py(px(8.0))
-        .border_b_1()
-        .border_color(theme.border)
+        .flex_col()
+        .items_stretch()
+        .gap(px(6.0))
         .child(
             h_flex()
                 .id("api-request-command-row")

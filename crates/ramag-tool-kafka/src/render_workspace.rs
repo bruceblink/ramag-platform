@@ -132,7 +132,6 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let theme = cx.theme().clone();
         let compact = kafka_main_content_width(window) < 700.0;
         let saved_config = self.selected_config();
         let sections = if self.selected_cluster_id.is_none() && self.section == KafkaSection::Config
@@ -241,34 +240,25 @@ impl KafkaView {
             });
         // 窄窗口让标签横向滚动，辅助操作在下一行。
         let workspace_header = if compact {
-            v_flex()
+            ramag_ui::workbench_toolbar(cx)
                 .debug_selector(|| "kafka-workspace-tabs".into())
-                .bg(theme.tab_bar)
                 .id("kafka-workspace-tabs")
                 .w_full()
                 .min_w_0()
                 .flex_none()
+                .flex_col()
+                .items_stretch()
                 .gap(px(8.0))
-                .px(px(12.0))
-                .pb(px(8.0))
-                .border_b_1()
-                .border_color(theme.border)
                 .child(tabs)
                 .child(utility_actions)
                 .into_any_element()
         } else {
-            h_flex()
+            ramag_ui::workbench_toolbar(cx)
                 .debug_selector(|| "kafka-workspace-tabs".into())
-                .bg(theme.tab_bar)
                 .id("kafka-workspace-tabs")
                 .w_full()
-                .h(px(ramag_ui::WORKBENCH_TOOLBAR_HEIGHT))
                 .flex_none()
-                .items_center()
                 .justify_between()
-                .px(px(22.0))
-                .border_b_1()
-                .border_color(theme.border)
                 .child(tabs)
                 .child(utility_actions)
                 .into_any_element()

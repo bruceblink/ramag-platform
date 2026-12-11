@@ -69,19 +69,13 @@ pub(super) fn render_response(
             .into_any_element(),
     };
     // 响应标题和页签固定在滚动区外，长响应滚动时仍可切换查看内容。
-    let heading = h_flex()
+    let heading = ramag_ui::workbench_toolbar(cx)
         .id("api-response-heading")
         .debug_selector(|| "api-response-heading".into())
         .w_full()
         .h(px(ramag_ui::WORKBENCH_TOOLBAR_HEIGHT))
         .min_w_0()
-        .flex_none()
-        .items_center()
         .justify_between()
-        .gap(px(8.0))
-        .px(px(14.0))
-        .border_b_1()
-        .border_color(theme.border)
         .child(
             div()
                 .text_sm()
@@ -108,9 +102,11 @@ pub(super) fn render_response(
         .h(px(ramag_ui::WORKBENCH_TAB_HEIGHT))
         .min_w_0()
         .flex_none()
+        .items_center()
         .px(px(12.0))
         .border_b_1()
-        .border_color(theme.border)
+        .border_color(theme.border.opacity(0.72))
+        .bg(theme.background)
         .child(render_response_tabs(view, cx));
     let content = v_flex()
         .id("api-response-scroll-content")

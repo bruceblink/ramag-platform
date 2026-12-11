@@ -8,18 +8,14 @@ pub(super) fn render(
     window: &Window,
     request_editor: gpui_kit::AnyElement,
     theme: &gpui_kit::component::Theme,
+    cx: &App,
     compact: bool,
 ) -> gpui_kit::AnyElement {
-    let heading = h_flex()
+    let heading = ramag_ui::workbench_toolbar(cx)
         .id("api-request-pane-heading")
         .debug_selector(|| "api-request-pane-heading".into())
         .h(px(ramag_ui::WORKBENCH_TOOLBAR_HEIGHT))
-        .flex_none()
-        .items_center()
         .justify_between()
-        .px(px(14.0))
-        .border_b_1()
-        .border_color(theme.border)
         .child(
             div()
                 .text_sm()

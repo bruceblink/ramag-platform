@@ -190,23 +190,7 @@ pub(super) fn section_heading(
     subtitle: impl Into<SharedString>,
     theme: &gpui_kit::component::Theme,
 ) -> impl IntoElement {
-    v_flex()
-        .w_full()
-        .gap(px(2.0))
-        .child(
-            div()
-                .text_sm()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .child(title.into()),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .whitespace_normal()
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child(subtitle.into()),
-        )
+    ramag_ui::workbench_section_heading_with_theme(title, Some(subtitle), theme)
 }
 
 pub(super) fn metric_card(
@@ -221,8 +205,8 @@ pub(super) fn metric_card(
         .p(px(14.0))
         .border_1()
         .border_color(theme.border)
-        .rounded(px(6.0))
-        .bg(theme.secondary.opacity(0.45))
+        .rounded(theme.radius)
+        .bg(theme.secondary)
         .child(
             div()
                 .text_xs()
