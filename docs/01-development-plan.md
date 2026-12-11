@@ -2347,6 +2347,8 @@ API 测试仍有 3 项显式忽略的 Docker 服务用例，原因和启动方�
 Kafka、API 及其他工具页面的真实窗口截图与辅助功能树回读。第二步已将容器、剪贴板、MQTT 和 SSH 的页面标题栏迁移到共享组件，
 对应 crate 的格式、组合检查和严格 Clippy 通过。第三步已将数据库、对象存储和 VCS 的列表工具栏迁移到共享组件，
 对应 crate 的组合检查和严格 Clippy 通过。后续继续清理其他自绘面板，性能监控保持现状。
+本轮继续细化 API gRPC Service 目录，以及 Kafka 消费者组、Schema Registry、Kafka Connect 的资源面板，统一使用主题边框、圆角、
+背景和阴影令牌。API 66 项、Kafka 61 项定向测试和两 crate 严格 Clippy 复验通过。
 
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）
