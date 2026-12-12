@@ -156,6 +156,20 @@ fn kafka_consumer_groups_fit_three_window_widths_with_long_fields(cx: &mut TestA
             }),
             "detail scrollbar must not cover offset rows"
         );
+        if let Some(content) = content {
+            for selector in [
+                "kafka-consumer-group-members",
+                "kafka-consumer-group-offset-rows",
+                "kafka-consumer-group-lag-summary",
+            ] {
+                assert!(
+                    visual_cx.debug_bounds(selector).is_some_and(|panel| {
+                        panel.origin.x >= content.origin.x && panel.right() <= content.right()
+                    }),
+                    "detail panel must fit its scroll viewport: {selector}, width={width}"
+                );
+            }
+        }
         let usable_width = if width <= ramag_ui::shell::SHELL_NARROW_BREAKPOINT {
             width
         } else {
