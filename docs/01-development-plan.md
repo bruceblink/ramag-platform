@@ -2349,6 +2349,7 @@ Kafka、API 及其他工具页面的真实窗口截图与辅助功能树回读�
 对应 crate 的组合检查和严格 Clippy 通过。后续继续清理其他自绘面板，性能监控保持现状。
 本轮继续细化 API gRPC Service 目录，以及 Kafka 消费者组、Schema Registry、Kafka Connect 的资源面板，统一使用主题边框、圆角、
 背景和阴影令牌。随后继续细化 Kafka 配置、Topic 详情和消息详情的内部表面。API 66 项、Kafka 61 项定向测试和两 crate 严格 Clippy 复验通过。
+Kafka 配置页的 Connect、SASL、TLS、指标认证和 Schema Registry 区域已使用统一分组表面，Kafka 61 项测试和严格 Clippy 复验通过。
 
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）
