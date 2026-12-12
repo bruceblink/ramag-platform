@@ -104,16 +104,10 @@ impl KafkaView {
         } else {
             "尚未读取消费者组".into()
         };
-        let list_panel = v_flex()
+        let list_panel = ramag_ui::workbench_panel(cx)
             .id("kafka-consumer-group-list")
             .debug_selector(|| "kafka-consumer-group-list".into())
-            .min_w_0()
-            .min_h_0()
-            .border_1()
-            .border_color(theme.border.opacity(0.82))
-            .rounded(theme.radius)
-            .bg(theme.secondary)
-            .shadow_sm()
+            .p_0()
             .when(compact, |panel| {
                 panel.w_full().h(px(list_height)).flex_none()
             })

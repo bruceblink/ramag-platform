@@ -10,15 +10,13 @@ impl KafkaView {
         theme: &gpui_kit::component::Theme,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Div {
-        v_flex()
+        ramag_ui::workbench_panel(cx)
+            .w_auto()
             .flex_1()
             .min_w(px(148.0))
             .min_h(px(92.0))
             .gap(px(5.0))
             .p(px(12.0))
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0))
             .bg(theme.secondary.opacity(0.45))
             .child(
                 div()
@@ -227,20 +225,14 @@ impl KafkaView {
             )
         };
 
-        v_flex()
+        ramag_ui::workbench_panel(cx)
             .id("kafka-overview-key-data")
             .debug_selector(|| "kafka-overview-key-data".into())
-            .w_full()
-            .min_w_0()
             .flex_none()
             .gap(px(10.0))
-            .p(px(14.0))
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0))
             .child(section_heading(
                 "资源导航",
-                "查看已读取、未配置和待读取的资源，打开对应管理页",
+                "查看已启用资源的状态；可选资源保存连接设置后显示。",
                 theme,
             ))
             .child(
