@@ -277,8 +277,10 @@ impl KafkaView {
                             .min_w_0()
                             .min_h_0()
                             .border_1()
-                            .border_color(theme.border)
-                            .rounded(px(6.0))
+                            .border_color(theme.border.opacity(0.82))
+                            .rounded(theme.radius)
+                            .bg(theme.secondary)
+                            .shadow_sm()
                             .when(stacked_root, |panel| panel.min_h(px(260.0)))
                             .child(rows)
                             .when_some(pagination, |panel, pagination| panel.child(pagination)),
