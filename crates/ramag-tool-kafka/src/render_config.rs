@@ -40,9 +40,11 @@ impl KafkaView {
                             .border_color(if self.read_only.allows_admin() {
                                 theme.warning.opacity(0.45)
                             } else {
-                                theme.border
+                                theme.border.opacity(0.82)
                             })
-                            .rounded(px(6.0))
+                            .rounded(theme.radius)
+                            .bg(theme.secondary)
+                            .shadow_sm()
                             .child(
                                 v_flex()
                                     .id("kafka-admin-mode-copy")
@@ -338,7 +340,7 @@ impl KafkaView {
                             .px(px(12.0))
                             .py(px(10.0))
                             .bg(theme.accent.opacity(0.08))
-                            .rounded(px(6.0))
+                            .rounded(theme.radius)
                             .child(Icon::new(IconName::CircleCheck).text_color(theme.accent))
                             .child(
                                 div()

@@ -17,8 +17,10 @@ impl KafkaView {
             .min_w_0()
             .flex_none()
             .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0));
+            .border_color(theme.border.opacity(0.82))
+            .rounded(theme.radius)
+            .bg(theme.secondary)
+            .shadow_sm();
         if topic.partitions.is_empty() {
             rows = rows.child(
                 ramag_ui::pulse_ui::pulse_status_notice_with_label(

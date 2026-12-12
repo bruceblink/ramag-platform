@@ -41,8 +41,10 @@ impl KafkaView {
                     .gap(px(12.0))
                     .p(px(14.0))
                     .border_1()
-                    .border_color(theme.border)
-                    .rounded(px(6.0))
+                    .border_color(theme.border.opacity(0.82))
+                    .rounded(theme.radius)
+                    .bg(theme.secondary)
+                    .shadow_sm()
                     .child(summary_row("Topic", &record.topic, &theme))
                     .child(summary_row(
                         "Partition",
