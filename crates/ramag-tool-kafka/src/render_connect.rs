@@ -377,16 +377,10 @@ impl KafkaView {
                     .gap(px(12.0))
                     .when(compact, |row| row.flex_col())
                     .child(
-                        v_flex()
+                        ramag_ui::workbench_panel(cx)
                             .id("kafka-connect-list-panel")
                             .debug_selector(|| "kafka-connect-list-panel".into())
-                            .min_h_0()
-                            .min_w_0()
-                            .border_1()
-                            .border_color(theme.border.opacity(0.82))
-                            .rounded(theme.radius)
-                            .bg(theme.secondary)
-                            .shadow_sm()
+                            .p_0()
                             .when(compact, |panel| {
                                 panel.w_full().h(px(list_height)).flex_none()
                             })
@@ -420,7 +414,7 @@ impl KafkaView {
                             })
                             .child(list),
                     )
-                    .child(self.render_connect_detail(selected_index, &theme)),
+                    .child(self.render_connect_detail(selected_index, &theme, cx)),
             )
     }
 }

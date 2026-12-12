@@ -236,6 +236,11 @@ fn schema_registry_subject_selection_loads_versions_and_details_responsively(
         ] {
             super::assert_within_width(visual_cx, selector, width);
         }
+        let panel = visual_cx.debug_bounds("kafka-schema-registry-detail");
+        let workspace = visual_cx.debug_bounds("kafka-schema-version-workspace");
+        assert!(panel.zip(workspace).is_some_and(|(panel, workspace)| {
+            workspace.origin.x >= panel.origin.x && workspace.right() <= panel.right()
+        }));
         let content = visual_cx.debug_bounds("kafka-schema-version-schema-scroll");
         let gutter = visual_cx.debug_bounds("kafka-schema-version-v-scrollbar");
         assert!(content.zip(gutter).is_some_and(|(content, gutter)| {

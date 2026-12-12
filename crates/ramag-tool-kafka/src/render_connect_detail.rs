@@ -8,16 +8,14 @@ impl KafkaView {
         &self,
         selected_index: Option<usize>,
         theme: &gpui_kit::component::Theme,
+        cx: &App,
     ) -> impl IntoElement {
-        let panel = v_flex()
+        let panel = ramag_ui::workbench_panel(cx)
             .id("kafka-connect-detail")
             .debug_selector(|| "kafka-connect-detail".into())
+            .w_auto()
             .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0));
+            .p_0();
         let Some(connector) = selected_index.and_then(|index| self.connect_connectors.get(index))
         else {
             return panel.child(
@@ -103,17 +101,12 @@ impl KafkaView {
             .enumerate()
         {
             content = content.child(
-                v_flex()
+                ramag_ui::workbench_panel(cx)
                     .id(SharedString::from(format!("kafka-connect-task-{index}")))
                     .debug_selector(move || format!("kafka-connect-task-{index}"))
-                    .w_full()
-                    .min_w_0()
                     .flex_none()
                     .gap(px(4.0))
                     .p(px(8.0))
-                    .border_1()
-                    .border_color(theme.border)
-                    .rounded(px(6.0))
                     .child(div().text_sm().child(format!("Task {}", task.id)))
                     .child(connect_detail_field("状态", &task.state, theme))
                     .child(connect_detail_field(

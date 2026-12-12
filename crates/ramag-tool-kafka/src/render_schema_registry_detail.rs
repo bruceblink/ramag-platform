@@ -8,20 +8,17 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
+        let panel = ramag_ui::workbench_panel(cx);
         let versions = self
             .render_schema_versions(&theme, compact, cx)
             .into_any_element();
         let detail = self.render_schema_version_content(&theme, cx);
-        v_flex()
+        panel
             .id("kafka-schema-registry-detail")
             .debug_selector(|| "kafka-schema-registry-detail".into())
-            .min_h_0()
-            .min_w_0()
+            .w_auto()
             .p(px(12.0))
             .gap(px(10.0))
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0))
             .flex_1()
             .when(compact, |panel| panel.w_full())
             .child(section_heading(
