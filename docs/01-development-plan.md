@@ -2364,10 +2364,20 @@ Broker 健康检查和三个测试分区的 Offset 读取通过。1440×900 窗�
 关闭窄窗时，AccessKit 记录了一次无效窗口句柄异常，退出稳定性待独立复核。测试容器、网络和数据卷已清理。
 回滚范围包括三个面板、工具栏函数移动和本段记录。
 
-以 `ba769b8a3c3f7bf9510c695f726040a786f7b9a6` 为基线继续消费者组详情表面统一（待验收）：
+以 `ba769b8a3c3f7bf9510c695f726040a786f7b9a6` 为基线继续消费者组详情表面统一（代码已验收合并）：
 成员列表、Offset 列表及 Lag 汇总复用共享工作台面板，保留列表零内边距和 Lag 汇总的原有内边距，
 不改变快照语义、分页、消息定位、滚动及 Offset 重置授权。现有多窗口布局回归增加三个面板不超出详情滚动视口的断言。
 本切片按现行 Sprite Rustfmt/严格 Clippy 与 GitHub 三平台 CI 门禁执行；尚未取得本切片真实窗口或辅助功能树证据。
+
+[PR #36](https://github.com/bruceblink/ramag-platform/pull/36) 已 Rebase 合并至 `cae282f4ebdb14bd7faae85e440e63807ef1268a`，
+[Desktop CI #48942194077](https://github.com/bruceblink/ramag-platform/actions/runs/48942194077) 源码与三平台门禁通过，
+Linux/macOS Kafka 工作台各 61 项测试通过，远端分支已清理。
+
+以 `cae282f4ebdb14bd7faae85e440e63807ef1268a` 为基线继续可选资源表面统一（待验收）：
+Schema Registry 与 Kafka Connect 的列表和详情统一复用共享面板，Kafka Connect Task 状态卡片亦接入共享表面。
+保留列表零内边距、详情原有内边距、窄窗口分栏和滚动条预留区；不改变可选端点、只读请求、刷新及失败快照保留语义。
+响应式测试补充详情和 Task 卡片横向边界检查；本切片仍须完成 Sprite Rustfmt、严格 Clippy 与 GitHub 三平台 CI。
+原生窗口和辅助功能树证据须另行验收。
 
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）

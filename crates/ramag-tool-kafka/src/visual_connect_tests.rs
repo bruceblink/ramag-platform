@@ -129,6 +129,8 @@ fn kafka_connect_retains_snapshot_and_selected_task_details(cx: &mut TestAppCont
                 "kafka-connect-detail",
                 "kafka-connect-detail-scroll",
                 "kafka-connect-detail-v-scrollbar",
+                "kafka-connect-task-0",
+                "kafka-connect-task-trace-0",
             ] {
                 super::assert_within_width(cx, selector, width);
             }
@@ -138,6 +140,12 @@ fn kafka_connect_retains_snapshot_and_selected_task_details(cx: &mut TestAppCont
                 content.right() <= gutter.origin.x
                     && gutter.size.width == px(KAFKA_SCHEMA_SUBJECT_SCROLLBAR_WIDTH)
             }));
+            assert!(
+                content
+                    .zip(cx.debug_bounds("kafka-connect-task-0"))
+                    .is_some_and(|(content, task)| task.origin.x >= content.origin.x
+                        && task.right() <= content.right())
+            );
         }
 
         state.store(1, Ordering::Release);
