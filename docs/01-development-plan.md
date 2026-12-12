@@ -2373,11 +2373,22 @@ Broker 健康检查和三个测试分区的 Offset 读取通过。1440×900 窗�
 [Desktop CI #48942194077](https://github.com/bruceblink/ramag-platform/actions/runs/48942194077) 源码与三平台门禁通过，
 Linux/macOS Kafka 工作台各 61 项测试通过，远端分支已清理。
 
-以 `cae282f4ebdb14bd7faae85e440e63807ef1268a` 为基线继续可选资源表面统一（待验收）：
+以 `cae282f4ebdb14bd7faae85e440e63807ef1268a` 为基线继续可选资源表面统一（代码已验收合并）：
 Schema Registry 与 Kafka Connect 的列表和详情统一复用共享面板，Kafka Connect Task 状态卡片亦接入共享表面。
 保留列表零内边距、详情原有内边距、窄窗口分栏和滚动条预留区；不改变可选端点、只读请求、刷新及失败快照保留语义。
 响应式测试补充详情和 Task 卡片横向边界检查；本切片仍须完成 Sprite Rustfmt、严格 Clippy 与 GitHub 三平台 CI。
 原生窗口和辅助功能树证据须另行验收。
+
+[PR #37](https://github.com/bruceblink/ramag-platform/pull/37) 已 Rebase 合并至 `0c666b26023d65a9b6647d518749e2cdffd6ddda`，
+[Desktop CI #48945667448](https://github.com/bruceblink/ramag-platform/actions/runs/48945667448) 源码与三平台门禁通过，
+Linux/macOS Kafka 工作台各 61 项测试通过，远端分支已清理。
+
+以 `0c666b26023d65a9b6647d518749e2cdffd6ddda` 为基线继续资源导航表面统一（待验收）：
+消费者组列表、集群信息的资源导航区域和资源卡片复用共享工作台面板，保留卡片弹性布局、最小宽度、内边距和滚动边界。
+更新提示文案以匹配可选资源仅在保存端点后显示的既有规则，不改变请求、刷新、导航和权限语义。
+将已配置双端点的资源卡片回归扩展至明暗主题和三个窗口尺寸；保留未配置资源隐藏和概览快捷入口测试。
+按现行 Sprite Rustfmt/严格 Clippy 与 GitHub 三平台 CI 执行，真实窗口和辅助功能证据仍须另行取得。
+
 
 
 #### Kafka 工作台 UI 重新设计（2026-12-08，历史记录）

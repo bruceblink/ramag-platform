@@ -350,9 +350,29 @@ fn overview_shortcuts_use_shared_navigation_with_partial_metadata(cx: &mut TestA
         view.section = KafkaSection::Overview;
         cx.notify();
     });
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("kafka-overview-key-data-schema").is_some());
-    assert!(cx.debug_bounds("kafka-overview-key-data-connect").is_some());
-    assert!(cx.debug_bounds("kafka-section-SchemaRegistry").is_some());
-    assert!(cx.debug_bounds("kafka-section-Connect").is_some());
+    for theme in [ramag_ui::Mode::Light, ramag_ui::Mode::Dark] {
+        cx.update(|_, app| ramag_ui::apply_theme(theme, app));
+        for (width, height) in [(360.0, 640.0), (1024.0, 768.0), (1440.0, 900.0)] {
+            cx.simulate_resize(size(px(width), px(height)));
+            cx.run_until_parked();
+            let grid = cx.debug_bounds("kafka-overview-key-data-grid");
+            assert!(grid.is_some(), "configured resource grid");
+            for selector in [
+                "kafka-overview-key-data-topics",
+                "kafka-overview-key-data-consumer-groups",
+                "kafka-overview-key-data-schema",
+                "kafka-overview-key-data-connect",
+            ] {
+                assert!(
+                    grid.zip(cx.debug_bounds(selector))
+                        .is_some_and(|(grid, card)| {
+                            card.origin.x >= grid.origin.x && card.right() <= grid.right()
+                        }),
+                    "configured resource must fit the grid: {selector}, width={width}"
+                );
+            }
+            assert!(cx.debug_bounds("kafka-section-SchemaRegistry").is_some());
+            assert!(cx.debug_bounds("kafka-section-Connect").is_some());
+        }
+    }
 }
