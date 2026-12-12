@@ -22,17 +22,12 @@ impl KafkaView {
         } else {
             (PulseStatus::Unavailable, "只读")
         };
-        v_flex()
+        ramag_ui::workbench_panel(cx)
             .id("kafka-topic-admin")
             .debug_selector(|| "kafka-topic-admin".into())
-            .w_full()
-            .min_w_0()
             .flex_none()
             .gap(px(8.0))
             .p(px(10.0))
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0))
             .child(
                 h_flex()
                     .w_full()

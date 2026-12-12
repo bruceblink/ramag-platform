@@ -335,17 +335,13 @@ impl KafkaView {
                     .items_stretch()
                     .gap(px(14.0))
                     .child(
-                        v_flex()
+                        ramag_ui::workbench_panel(cx)
                             .debug_selector(|| "kafka-topic-list-panel".into())
-                            .min_w_0()
-                            .min_h_0()
+                            .p_0()
                             .when(compact, |panel| {
-                                panel.w_full().h(px(compact_list_height)).flex_none()
+                                panel.h(px(compact_list_height)).flex_none()
                             })
-                            .when(!compact, |panel| panel.h_full().flex_1())
-                            .border_1()
-                            .border_color(theme.border)
-                            .rounded(px(6.0))
+                            .when(!compact, |panel| panel.w_auto().h_full().flex_1())
                             .when(selection_filtered, |panel| {
                                 panel.child(
                                     div()

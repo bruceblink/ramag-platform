@@ -9,6 +9,17 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
+/// 创建可在窄窗口换行的通用工具栏。调用方可补充对齐方式和内边距。
+pub fn responsive_toolbar() -> Div {
+    h_flex()
+        .w_full()
+        .min_w_0()
+        .min_h(px(crate::workbench::WORKBENCH_TOOLBAR_HEIGHT))
+        .flex_wrap()
+        .items_center()
+        .gap(px(8.0))
+}
+
 /// 创建工具页面的顶部标题和操作区域。
 pub fn workbench_header(cx: &gpui_kit::App) -> Div {
     let theme = cx.theme();

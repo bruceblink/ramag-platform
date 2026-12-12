@@ -126,7 +126,7 @@ pub use workbench::{
     WORKBENCH_TAB_HEIGHT, WORKBENCH_TOOLBAR_HEIGHT, initial_navigation_width, is_compact_workbench,
 };
 pub use workbench_components::{
-    workbench_header, workbench_panel, workbench_section_heading,
+    responsive_toolbar, workbench_header, workbench_panel, workbench_section_heading,
     workbench_section_heading_with_theme, workbench_toolbar,
 };
 
@@ -194,20 +194,6 @@ pub fn push_responsive_notification(
         .w(gpui_kit::px(available_width))
         .max_w(gpui_kit::px(available_width));
     window.push_notification(notification, cx);
-}
-
-/// 创建可在窄窗口换行的通用工具栏；调用方负责补充具体的对齐和内边距。
-pub fn responsive_toolbar() -> gpui_kit::Div {
-    use gpui_kit::component::h_flex;
-    use gpui_kit::{Styled as _, px};
-
-    h_flex()
-        .w_full()
-        .min_w_0()
-        .min_h(px(WORKBENCH_TOOLBAR_HEIGHT))
-        .flex_wrap()
-        .items_center()
-        .gap(px(8.0))
 }
 
 /// 创建带手型光标的按钮，统一可点击控件的悬浮反馈。
