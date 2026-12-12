@@ -32,15 +32,11 @@ impl KafkaView {
         } else {
             lag.total.to_string()
         };
-        let mut member_rows = v_flex()
+        let mut member_rows = ramag_ui::workbench_panel(cx)
             .id("kafka-consumer-group-members")
             .debug_selector(|| "kafka-consumer-group-members".into())
-            .w_full()
-            .min_w_0()
             .flex_none()
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0));
+            .p_0();
         if group.members.is_empty() {
             member_rows = member_rows.child(empty_group_message("当前没有活跃成员", &theme));
         } else {
@@ -48,15 +44,11 @@ impl KafkaView {
                 member_rows = member_rows.child(consumer_member_row(member, &theme));
             }
         }
-        let mut offset_rows = v_flex()
+        let mut offset_rows = ramag_ui::workbench_panel(cx)
             .id("kafka-consumer-group-offset-rows")
             .debug_selector(|| "kafka-consumer-group-offset-rows".into())
-            .w_full()
-            .min_w_0()
             .flex_none()
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0));
+            .p_0();
         for offset in &group.offsets[offset_range.clone()] {
             let browse_action = offset
                 .committed_offset
@@ -206,18 +198,13 @@ impl KafkaView {
                 &theme,
             ))
             .child(
-                v_flex()
+                ramag_ui::workbench_panel(cx)
                     .id("kafka-consumer-group-lag-summary")
                     .debug_selector(|| "kafka-consumer-group-lag-summary".into())
                     .role(gpui_kit::Role::Status)
-                    .w_full()
-                    .min_w_0()
                     .flex_none()
                     .gap(px(4.0))
                     .p(px(10.0))
-                    .border_1()
-                    .border_color(theme.border)
-                    .rounded(px(6.0))
                     .child(
                         div()
                             .text_sm()
