@@ -7,11 +7,7 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let mut rows = v_flex()
-            .w_full()
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0));
+        let mut rows = ramag_ui::workbench_panel(cx).p_0();
         for broker in metadata.brokers.iter().take(100) {
             rows = rows.child(broker_row(broker, &theme));
         }
@@ -122,13 +118,9 @@ impl KafkaView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
-        v_flex()
+        ramag_ui::workbench_panel(cx)
             .w_full()
             .gap(px(10.0))
-            .p(px(14.0))
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0))
             .child(summary_row(
                 "Cluster ID",
                 metadata.cluster_id.as_deref().unwrap_or("未知"),
@@ -154,13 +146,10 @@ impl KafkaView {
     pub(super) fn render_topic_preview(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         if self.topics.is_empty() {
-            return v_flex()
+            return ramag_ui::workbench_panel(cx)
                 .w_full()
                 .items_center()
                 .p(px(18.0))
-                .border_1()
-                .border_color(theme.border)
-                .rounded(px(6.0))
                 .child(div().text_xs().text_color(theme.muted_foreground).child(
                     if self.topics_loaded {
                         "本次已读取列表没有 Topic"
@@ -169,11 +158,7 @@ impl KafkaView {
                     },
                 ));
         }
-        let mut rows = v_flex()
-            .w_full()
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0));
+        let mut rows = ramag_ui::workbench_panel(cx).p_0();
         for (index, topic) in self.topics.iter().take(8).enumerate() {
             let name_selector = format!("kafka-overview-topic-preview-name-{index}");
             let partition_selector = format!("kafka-overview-topic-preview-partitions-{index}");
